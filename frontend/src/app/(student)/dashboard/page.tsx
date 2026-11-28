@@ -75,6 +75,12 @@ export default function StudentDashboard() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Link href="/courses">
+            <Button variant="outline" className="hidden sm:flex gap-2">
+              <BookOpen className="w-4 h-4 text-lime-600" />
+              Mes cours
+            </Button>
+          </Link>
           <Link href="/assignments">
             <Button variant="outline" className="hidden sm:flex gap-2">
               <FileText className="w-4 h-4" />
@@ -114,25 +120,25 @@ export default function StudentDashboard() {
 
       {/* Recommandations Pédagogiques IA */}
       {recommendations.length > 0 && (
-        <Card className="border-lime-500/30 bg-[#141810]">
-          <CardContent className="p-6 space-y-3">
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-lime-400" />
-              <h2 className="font-bold text-white text-base">Recommandations pédagogiques de ton tuteur</h2>
-            </div>
-            <div className="space-y-2">
-              {recommendations.map((rec, idx) => (
-                <div
-                  key={idx}
-                  className="bg-[#1c2216] p-3.5 rounded-xl border border-lime-500/20 text-sm text-slate-100 flex items-start gap-2.5"
-                >
-                  <span className="text-lime-400 font-bold mt-0.5">•</span>
-                  <span className="leading-relaxed">{rec}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <div className="rounded-2xl border-2 border-[#C6F432]/60 bg-[#111810] p-6 space-y-4 shadow-md">
+          <div className="flex items-center gap-2.5 border-b border-[#C6F432]/20 pb-3">
+            <Sparkles className="w-5 h-5 text-[#C6F432]" />
+            <h2 className="font-extrabold text-[#C6F432] text-base tracking-wide">
+              Recommandations pédagogiques de ton tuteur
+            </h2>
+          </div>
+          <div className="space-y-2.5">
+            {recommendations.map((rec, idx) => (
+              <div
+                key={idx}
+                className="bg-[#1a2414] p-4 rounded-xl border border-[#C6F432]/30 flex items-start gap-3 shadow-sm"
+              >
+                <span className="text-[#C6F432] font-extrabold text-lg leading-none mt-0.5">•</span>
+                <span className="text-[#FFFFFF] font-medium text-sm leading-relaxed">{rec}</span>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       {/* Badges et récompenses */}
@@ -151,7 +157,7 @@ export default function StudentDashboard() {
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-3">
             {badges.earned.map((b) => (
               <div
-                key={b.id}
+                key={`earned-${b.code || b.id}`}
                 className="p-3 rounded-2xl border border-amber-200 bg-amber-50/40 text-center space-y-1"
                 title={b.description}
               >
@@ -162,7 +168,7 @@ export default function StudentDashboard() {
             ))}
             {badges.locked.map((b) => (
               <div
-                key={b.id}
+                key={`locked-${b.code || b.id}`}
                 className="p-3 rounded-2xl border border-slate-200 bg-slate-50/50 text-center space-y-1 opacity-50"
                 title={b.description}
               >

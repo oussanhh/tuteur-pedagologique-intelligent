@@ -64,24 +64,18 @@ export default function TeacherAssignmentsPage() {
     setCreating(true);
     try {
       const topic_code = form.topic_name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
-      await assignmentsApi.create({
+      const created = await assignmentsApi.create({
         ...form,
         topic_code,
         due_date: form.due_date || undefined,
         max_score: Number(form.max_score),
       });
       setShowModal(false);
-      setForm({
-        class_id: classes[0]?.id || '',
-        title: '',
-        topic_name: '',
-        topic_code: '',
-        description: '',
-        instructions: '',
-        due_date: '',
-        max_score: 20,
-      });
-      loadData();
+      if (created?.id) {
+        window.location.href = `/teacher/assignments/${created.id}`;
+      } else {
+        loadData();
+      }
     } catch (err: any) {
       alert(err.message || 'Erreur création du devoir');
     } finally {

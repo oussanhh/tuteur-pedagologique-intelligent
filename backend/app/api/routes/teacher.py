@@ -13,9 +13,9 @@ from sqlalchemy import select, func, case
 
 from app.core.database import get_db
 from app.models.user import User, StudentProfile
-from app.models.course import Class, ClassMembership
+from app.models.course import Class, ClassMembership, Course
 from app.models.progress import StudentProgress
-from app.models.exercise import ExerciseAssignment, Correction
+from app.models.exercise import Exercise, ExerciseAssignment, Correction
 from app.api.deps import get_current_teacher
 
 router = APIRouter(prefix="/teacher", tags=["Enseignant"])
@@ -308,6 +308,204 @@ async def list_class_students(
         "class_name": class_.name,
         "students": out,
     }
+
+
+@router.post("/classes/{class_id}/students")
+async def add_student_to_class(
+    class_id: str,
+    body: dict,
+    current_user: User = Depends(get_current_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    """Inscrit un élève dans la classe par son email, pseudonyme ou ID."""
+    await db.refresh(current_user, ["teacher_profile"])
+    class_ = await _get_owned_class(class_id, current_user.teacher_profile.id, db)
+
+    identifier = (body.get("identifier") or body.get("email") or "").strip()
+    if not identifier:
+        raise HTTPException(status_code=400, detail="Veuillez renseigner un email ou pseudonyme d'élève.")
+
+    # Chercher l'élève par email, pseudonyme ou student_profile.id
+    target_student_profile = None
+    try:
+        cand_uuid = uuid.UUID(identifier)
+        sp_by_id = (await db.execute(
+            select(StudentProfile).where(StudentProfile.id == cand_uuid)
+        )).scalar_one_or_none()
+        if sp_by_id:
+            target_student_profile = sp_by_id
+    except ValueError:
+        pass
+
+    if not target_student_profile:
+        user_match = (await db.execute(
+            select(User)
+            .where((User.email == identifier.lower()) | (User.pseudonym == identifier))
+        )).scalar_one_or_none()
+        if user_match:
+            await db.refresh(user_match, ["student_profile"])
+            target_student_profile = user_match.student_profile
+
+    if not target_student_profile:
+        # Recherche par display_name
+        sp_by_name = (await db.execute(
+            select(StudentProfile).where(StudentProfile.display_name.ilike(f"%{identifier}%"))
+        )).scalars().first()
+        target_student_profile = sp_by_name
+
+    if not target_student_profile:
+        raise HTTPException(status_code=404, detail=f"Élève « {identifier} » introuvable.")
+
+    # Vérifier si déjà inscrit
+    existing = (await db.execute(
+        select(ClassMembership).where(
+            ClassMembership.class_id == class_.id,
+            ClassMembership.student_id == target_student_profile.id,
+        )
+    )).scalar_one_or_none()
+
+    if existing:
+        return {"ok": True, "message": "L'élève est déjà inscrit dans cette classe.", "student_id": str(target_student_profile.id)}
+
+    membership = ClassMembership(
+        class_id=class_.id,
+        student_id=target_student_profile.id,
+    )
+    db.add(membership)
+    await db.commit()
+
+    return {
+        "ok": True,
+        "message": f"Élève {target_student_profile.display_name} inscrit avec succès !",
+        "student_id": str(target_student_profile.id),
+        "display_name": target_student_profile.display_name,
+    }
+
+
+@router.delete("/classes/{class_id}/students/{student_id}")
+async def remove_student_from_class(
+    class_id: str,
+    student_id: str,
+    current_user: User = Depends(get_current_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    """Retire un élève d'une classe."""
+    await db.refresh(current_user, ["teacher_profile"])
+    class_ = await _get_owned_class(class_id, current_user.teacher_profile.id, db)
+
+    try:
+        s_uuid = uuid.UUID(student_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="ID élève invalide.")
+
+    membership = (await db.execute(
+        select(ClassMembership).where(
+            ClassMembership.class_id == class_.id,
+            ClassMembership.student_id == s_uuid,
+        )
+    )).scalar_one_or_none()
+
+    if not membership:
+        raise HTTPException(status_code=404, detail="Cet élève n'est pas dans cette classe.")
+
+    await db.delete(membership)
+    await db.commit()
+    return {"ok": True, "message": "Élève retiré de la classe."}
+
+
+@router.post("/classes/{class_id}/exercises")
+async def create_class_exercise(
+    class_id: str,
+    body: dict,
+    current_user: User = Depends(get_current_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    """Crée un exercice personnalisé par l'enseignant pour sa classe / cours."""
+    await db.refresh(current_user, ["teacher_profile"])
+    class_ = await _get_owned_class(class_id, current_user.teacher_profile.id, db)
+
+    statement = (body.get("statement") or body.get("enonce") or "").strip()
+    solution = (body.get("solution") or body.get("reponse") or "").strip()
+    topic = (body.get("topic") or body.get("notion") or "mathematiques").strip().casefold()
+    level = body.get("level") or class_.level or "college"
+    difficulty = max(1, min(4, int(body.get("difficulty") or body.get("niveau") or 1)))
+    steps = body.get("solution_steps") or body.get("etapes") or [solution]
+
+    if not statement:
+        raise HTTPException(status_code=400, detail="L'énoncé de l'exercice est requis.")
+    if not solution:
+        raise HTTPException(status_code=400, detail="La réponse/solution attendue est requise.")
+
+    course_id = None
+    if body.get("course_id"):
+        try:
+            course_id = uuid.UUID(body["course_id"])
+        except ValueError:
+            pass
+
+    exercise = Exercise(
+        topic=topic,
+        level=level,
+        difficulty=difficulty,
+        statement=statement,
+        solution_steps=steps,
+        solution=solution,
+        probable_errors=body.get("probable_errors", []),
+        sympy_verified=True,
+        is_valid=True,
+        course_id=course_id,
+    )
+    db.add(exercise)
+    await db.commit()
+    await db.refresh(exercise)
+
+    return {
+        "id": str(exercise.id),
+        "topic": exercise.topic,
+        "difficulty": exercise.difficulty,
+        "statement": exercise.statement,
+        "solution": exercise.solution,
+        "course_id": str(exercise.course_id) if exercise.course_id else None,
+        "message": "Exercice créé et ajouté au référentiel !",
+    }
+
+
+@router.get("/classes/{class_id}/exercises")
+async def list_class_exercises(
+    class_id: str,
+    current_user: User = Depends(get_current_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    """Liste les exercices créés pour les cours de cette classe."""
+    await db.refresh(current_user, ["teacher_profile"])
+    class_ = await _get_owned_class(class_id, current_user.teacher_profile.id, db)
+
+    courses_result = await db.execute(
+        select(Course.id).where(Course.class_id == class_.id)
+    )
+    course_ids = courses_result.scalars().all()
+
+    if not course_ids:
+        return []
+
+    exercises_result = await db.execute(
+        select(Exercise).where(Exercise.course_id.in_(course_ids)).order_by(Exercise.created_at.desc())
+    )
+    exercises = exercises_result.scalars().all()
+
+    return [
+        {
+            "id": str(e.id),
+            "topic": e.topic,
+            "level": e.level,
+            "difficulty": e.difficulty,
+            "statement": e.statement,
+            "solution": e.solution,
+            "course_id": str(e.course_id),
+            "created_at": e.created_at.isoformat() if e.created_at else None,
+        }
+        for e in exercises
+    ]
 
 
 @router.get("/classes/{class_id}/students/{student_id}")

@@ -1,11 +1,11 @@
 'use client';
 import { Suspense, useState, useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { teacherApi, coursesApi, type Class } from '@/lib/api';
+import { teacherApi, coursesApi, teacherStudentsApi, type Class } from '@/lib/api';
 import Card, { CardContent } from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
 import Input from '@/components/ui/Input';
-import { Upload, FileText, CheckCircle, AlertCircle, Loader, BookOpen } from 'lucide-react';
+import { Upload, FileText, CheckCircle, AlertCircle, Loader, BookOpen, Plus, Sparkles } from 'lucide-react';
 
 type UploadStatus = 'idle' | 'uploading' | 'pending' | 'indexing' | 'indexed' | 'error';
 
@@ -25,8 +25,18 @@ function CoursesContent() {
   const [uploadMessage, setUploadMessage] = useState('');
   const [docId, setDocId] = useState<string | null>(null);
 
+  // Exercices créés pour cette classe
+  const [exercises, setExercises] = useState<any[]>([]);
+  const [showAddEx, setShowAddEx] = useState(false);
+  const [newEx, setNewEx] = useState({ statement: '', solution: '', difficulty: 1, topic: '' });
+  const [creatingEx, setCreatingEx] = useState(false);
+
   const fileRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<NodeJS.Timeout | null>(null);
+
+  const loadClassExercises = (cid: string) => {
+    teacherStudentsApi.listExercises(cid).then(setExercises).catch(() => setExercises([]));
+  };
 
   useEffect(() => {
     teacherApi.listClasses().then(setClasses).catch(console.error);
@@ -35,6 +45,7 @@ function CoursesContent() {
   useEffect(() => {
     if (selectedClassId) {
       coursesApi.classCourses(selectedClassId).then(setCourses).catch(() => setCourses([]));
+      loadClassExercises(selectedClassId);
     }
   }, [selectedClassId]);
 
@@ -233,6 +244,123 @@ function CoursesContent() {
             ))}
           </div>
         </div>
+      )}
+
+      {/* Exercices créés pour cette classe */}
+      {selectedClassId && (
+        <Card>
+          <CardContent className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="font-bold text-slate-900 text-base">Exercices de la classe</h2>
+                <p className="text-xs text-slate-500">
+                  Exercices créés manuellement par le professeur pour les élèves de cette classe ({exercises.length}).
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setShowAddEx(!showAddEx)}
+                className="gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                Ajouter un exercice
+              </Button>
+            </div>
+
+            {showAddEx && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!newEx.statement.trim() || !newEx.solution.trim()) return;
+                  setCreatingEx(true);
+                  try {
+                    await teacherStudentsApi.createExercise(selectedClassId, {
+                      statement: newEx.statement,
+                      solution: newEx.solution,
+                      difficulty: Number(newEx.difficulty),
+                      topic: newEx.topic.trim() || topic || 'mathematiques',
+                    });
+                    setNewEx({ statement: '', solution: '', difficulty: 1, topic: '' });
+                    setShowAddEx(false);
+                    loadClassExercises(selectedClassId);
+                  } catch (err: any) {
+                    alert(err.message || 'Erreur lors de la création de l’exercice');
+                  } finally {
+                    setCreatingEx(false);
+                  }
+                }}
+                className="bg-slate-50 p-4 rounded-xl space-y-3 border border-slate-200"
+              >
+                <h3 className="text-xs font-bold text-slate-800">Nouvel exercice pour les élèves</h3>
+                <textarea
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-lime-500 bg-white"
+                  rows={2}
+                  placeholder="Énoncé de l'exercice (ex: Résoudre 3x - 5 = 10)..."
+                  value={newEx.statement}
+                  onChange={(e) => setNewEx({ ...newEx, statement: e.target.value })}
+                  required
+                />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <Input
+                    label="Réponse finale exacte"
+                    placeholder="ex: x = 5"
+                    value={newEx.solution}
+                    onChange={(e) => setNewEx({ ...newEx, solution: e.target.value })}
+                    required
+                  />
+                  <Input
+                    label="Notion"
+                    placeholder="ex: équations du premier degré"
+                    value={newEx.topic}
+                    onChange={(e) => setNewEx({ ...newEx, topic: e.target.value })}
+                  />
+                  <div>
+                    <label className="text-xs font-medium text-slate-700 block mb-1">Niveau difficulté</label>
+                    <select
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none bg-white"
+                      value={newEx.difficulty}
+                      onChange={(e) => setNewEx({ ...newEx, difficulty: Number(e.target.value) })}
+                    >
+                      <option value={1}>Niv. 1 - Application directe</option>
+                      <option value={2}>Niv. 2 - Multi-étapes</option>
+                      <option value={3}>Niv. 3 - Synthèse de règles</option>
+                      <option value={4}>Niv. 4 - Problème concret</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setShowAddEx(false)}>
+                    Annuler
+                  </Button>
+                  <Button type="submit" size="sm" loading={creatingEx} className="bg-lime-500 hover:bg-lime-600 text-slate-900 font-bold">
+                    Enregistrer l'exercice
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {exercises.length === 0 ? (
+              <p className="text-xs text-slate-400 italic py-2">
+                Aucun exercice personnalisé créé pour cette classe pour le moment.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {exercises.map((ex) => (
+                  <div key={ex.id} className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between">
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900">{ex.statement}</div>
+                      <div className="text-xs text-slate-500">
+                        Réponse attendue : <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-800">{ex.solution}</code> · Notion : {ex.topic} · Niv. {ex.difficulty}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
       )}
     </div>
   );

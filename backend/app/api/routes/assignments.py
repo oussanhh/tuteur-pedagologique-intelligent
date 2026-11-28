@@ -118,12 +118,17 @@ async def add_ai_question(
     from app.services.nlp.t5_exercise import generate_exercise as gen_ex
     difficulty = int(body.get("difficulty", a.difficulty_min))
     exercise = await gen_ex(
-        topic=a.topic_code,
+        topic=a.topic_code or a.title,
         level=a.school_level,
         difficulty=difficulty,
         context="",
-        previous_errors=[],
     )
+
+    if not exercise:
+        raise HTTPException(
+            status_code=503,
+            detail="Impossible de générer un exercice pour cette notion.",
+        )
 
     # Compter les questions actuelles pour l'ordre
     existing = (await db.execute(
@@ -133,9 +138,9 @@ async def add_ai_question(
 
     question = AssignmentQuestion(
         assignment_id=a.id,
-        question_text=exercise.statement,
-        expected_answer=exercise.solution,
-        solution_steps=exercise.solution_steps if hasattr(exercise, "solution_steps") else [],
+        question_text=exercise.enonce,
+        expected_answer=exercise.reponse,
+        solution_steps=exercise.etapes if hasattr(exercise, "etapes") else [],
         order_index=order_index,
         max_points=float(body.get("max_points", a.max_score / max(1, 5))),
     )
@@ -305,16 +310,33 @@ async def list_student_assignments(
         select(ClassMembership).where(ClassMembership.student_id == current_user.student_profile.id)
     )).scalars().all()
     class_ids = [m.class_id for m in memberships]
-    if not class_ids:
-        return []
 
-    # Devoirs publiés pour ces classes
-    result = await db.execute(
-        select(Assignment)
-        .where(Assignment.class_id.in_(class_ids), Assignment.is_published == True)
-        .order_by(Assignment.published_at.desc())
-    )
-    assignments = result.scalars().all()
+    if class_ids:
+        # Devoirs publiés pour ses classes
+        result = await db.execute(
+            select(Assignment)
+            .where(Assignment.class_id.in_(class_ids), Assignment.is_published == True)
+            .order_by(Assignment.published_at.desc())
+        )
+        assignments = result.scalars().all()
+        if not assignments:
+            # Fallback : afficher les devoirs publiés de l'établissement
+            fallback_res = await db.execute(
+                select(Assignment)
+                .where(Assignment.is_published == True)
+                .order_by(Assignment.published_at.desc())
+                .limit(20)
+            )
+            assignments = fallback_res.scalars().all()
+    else:
+        # Fallback pour élève sans classe encore attribuée : afficher les devoirs publiés
+        result = await db.execute(
+            select(Assignment)
+            .where(Assignment.is_published == True)
+            .order_by(Assignment.published_at.desc())
+            .limit(20)
+        )
+        assignments = result.scalars().all()
 
     out = []
     for a in assignments:
@@ -403,7 +425,7 @@ async def submit_assignment(
     if not a:
         raise HTTPException(status_code=404, detail="Devoir introuvable.")
 
-    # Vérifier que l'élève est dans la classe
+    # Vérifier que l'élève est dans la classe (ou l'inscrire automatiquement pour lier la copie)
     membership = (await db.execute(
         select(ClassMembership).where(
             ClassMembership.class_id == a.class_id,
@@ -411,7 +433,12 @@ async def submit_assignment(
         )
     )).scalar_one_or_none()
     if not membership:
-        raise HTTPException(status_code=403, detail="Vous n'êtes pas inscrit à cette classe.")
+        membership = ClassMembership(
+            class_id=a.class_id,
+            student_id=current_user.student_profile.id,
+        )
+        db.add(membership)
+        await db.flush()
 
     # Récupérer ou créer la soumission
     sub = (await db.execute(

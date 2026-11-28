@@ -84,6 +84,25 @@ export default function ExercisesPage() {
 
   useEffect(() => {
     loadHistory();
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const qTopic = params.get('topic');
+      if (qTopic) {
+        const match = DEFAULT_TOPICS.find((t) => t.code === qTopic || t.name.toLowerCase() === qTopic.toLowerCase());
+        if (match) {
+          setTopicCode(match.code);
+          setTopicName(match.name);
+          loadPath(match.code, match.name);
+          return;
+        } else {
+          const code = qTopic.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_');
+          setTopicCode(code);
+          setTopicName(qTopic);
+          loadPath(code, qTopic);
+          return;
+        }
+      }
+    }
     loadPath(topicCode, topicName);
   }, []);
 
@@ -173,23 +192,37 @@ export default function ExercisesPage() {
       },
       async () => {
         setState('exercising');
-        await loadHistory();
 
-        // Récupérer le statut réel de l'exercice depuis l'historique ou le texte
-        const isSuccess =
-          !acc.includes('❌') &&
-          !acc.toLowerCase().includes('incorrect') &&
-          (acc.includes('✅') || acc.includes('correct') || acc.toLowerCase().includes('bravo') || acc.toLowerCase().includes('exactement'));
+        // Récupérer le statut réel de l'exercice depuis la base de données
+        let isSuccess = false;
+        try {
+          const freshHistory = await exercisesApi.my();
+          setHistory(freshHistory);
+          const current = freshHistory.find((h) => h.assignment_id === currentExercise.assignment_id);
+          if (current) {
+            isSuccess = Boolean(current.is_success);
+          } else {
+            isSuccess =
+              !acc.includes('❌') &&
+              !acc.toLowerCase().includes('incorrect') &&
+              (acc.includes('✅') || acc.toLowerCase().includes('correct') || acc.toLowerCase().includes('bravo') || acc.toLowerCase().includes('exactement') || acc.toLowerCase().includes('très bien') || acc.toLowerCase().includes('juste'));
+          }
+        } catch {
+          isSuccess =
+            !acc.includes('❌') &&
+            !acc.toLowerCase().includes('incorrect') &&
+            (acc.includes('✅') || acc.toLowerCase().includes('correct') || acc.toLowerCase().includes('bravo'));
+        }
 
         try {
           const res = await learningPathApi.recordAttempt(topicCode, isSuccess, hintUsedInAttempt);
           setLearningPath(res);
           if (res.level_unlocked && res.new_level) {
-            setLevelUpAlert(`🎉 Félicitations ! 2 réussites consécutives validées : Passage automatique au Niveau ${res.new_level} (${res.current_level_label}) !`);
-            // Passage et génération AUTOMATIQUE immédiate du prochain niveau
+            setLevelUpAlert(`🎉 Félicitations ! 2 réussites validées : Passage au Niveau ${res.new_level} (${res.current_level_label}) !`);
+            // Génération de l'exercice du nouveau niveau
             setTimeout(() => {
               handleGenerateForLevel(res.new_level as number);
-            }, 2500);
+            }, 1200);
           }
         } catch (err) {
           console.error('Erreur enregistrement progression parcours', err);
@@ -225,11 +258,10 @@ export default function ExercisesPage() {
                 key={t.code}
                 type="button"
                 onClick={() => handleSelectTopic(t.code, t.name)}
-                className={`p-3.5 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${
-                  topicCode === t.code
-                    ? 'border-lime-400 bg-lime-400 text-slate-950 font-bold shadow-md ring-2 ring-lime-400/30'
-                    : 'border-slate-800 bg-[#161619] text-slate-200 hover:border-slate-700 hover:bg-[#202025]'
-                }`}
+                className={`p-3.5 rounded-xl border text-left text-sm font-medium transition-all cursor-pointer ${topicCode === t.code
+                  ? 'border-lime-400 bg-lime-400 text-slate-950 font-bold shadow-md ring-2 ring-lime-400/30'
+                  : 'border-slate-800 bg-[#161619] text-slate-200 hover:border-slate-700 hover:bg-[#202025]'
+                  }`}
               >
                 {t.name}
               </button>
@@ -258,92 +290,94 @@ export default function ExercisesPage() {
       </Card>
 
       {/* Progression et Niveaux du parcours */}
-      {learningPath && (
-        <Card>
-          <CardContent className="p-6 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="font-bold text-slate-900 text-base">{learningPath.topic_name}</h3>
-                <p className="text-xs text-slate-500">
-                  Niveau actuel : <span className="font-semibold text-lime-600">Niv. {learningPath.current_level}</span> ({learningPath.current_level_label})
-                </p>
-              </div>
-              <div className="flex items-center gap-2 text-xs bg-slate-100 px-3 py-1.5 rounded-full text-slate-700">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>
-                  Réussites consécutives sans aide : <strong>{learningPath.consecutive_no_hint_successes}</strong> / {learningPath.mastery_threshold}
-                </span>
-              </div>
+      <Card>
+        <CardContent className="p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="font-bold text-slate-900 text-base">{learningPath?.topic_name || topicName}</h3>
+              <p className="text-xs text-slate-500">
+                Niveau actuel : <span className="font-semibold text-lime-600">Niv. {learningPath?.current_level || 1}</span> ({learningPath?.current_level_label || 'Application directe'})
+              </p>
             </div>
+            <div className="flex items-center gap-2 text-xs bg-slate-100 px-3 py-1.5 rounded-full text-slate-700">
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <span>
+                Réussites consécutives sans aide : <strong>{learningPath?.consecutive_no_hint_successes || 0}</strong> / {learningPath?.mastery_threshold || 2}
+              </span>
+            </div>
+          </div>
 
-            {/* Stepper des 4 niveaux */}
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              {learningPath.levels.map((lvl) => {
-                const isCurrent = lvl.level === learningPath.current_level;
-                const isPassed = lvl.status === 'passed';
-                const isLocked = lvl.status === 'locked';
+          {/* Stepper des 4 niveaux */}
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            {(learningPath?.levels || [
+              { level: 1, label: "Application directe", status: "available" },
+              { level: 2, label: "Exercices multi-étapes", status: "locked" },
+              { level: 3, label: "Synthèse de règles", status: "locked" },
+              { level: 4, label: "Problèmes concrets", status: "locked" },
+            ]).map((lvl: any) => {
+              const currentLvl = learningPath?.current_level || 1;
+              const isCurrent = lvl.level === currentLvl;
+              const isPassed = lvl.status === 'passed';
+              const isLocked = lvl.status === 'locked';
 
-                return (
-                  <button
-                    key={lvl.level}
-                    type="button"
-                    disabled={isLocked || state === 'generating'}
-                    onClick={() => !isLocked && handleGenerateForLevel(lvl.level)}
-                    className={`p-3.5 rounded-2xl border text-left transition-all ${
-                      isLocked ? 'cursor-not-allowed opacity-50 border-slate-800 bg-[#161619] text-slate-500' : 'cursor-pointer'
-                    } ${
-                      isCurrent
-                        ? 'border-lime-400 bg-lime-400/10 text-white shadow-sm ring-1 ring-lime-400/30'
-                        : isPassed
+              return (
+                <button
+                  key={lvl.level}
+                  type="button"
+                  disabled={isLocked || state === 'generating'}
+                  onClick={() => !isLocked && handleGenerateForLevel(lvl.level)}
+                  className={`p-3.5 rounded-2xl border text-left transition-all ${isLocked ? 'cursor-not-allowed opacity-50 border-slate-800 bg-[#161619] text-slate-500' : 'cursor-pointer'
+                    } ${isCurrent
+                      ? 'border-lime-400 bg-lime-400/10 text-white shadow-sm ring-1 ring-lime-400/30'
+                      : isPassed
                         ? 'border-emerald-500/40 bg-emerald-500/10 text-slate-200 hover:border-emerald-400'
                         : !isLocked
-                        ? 'border-slate-700 bg-[#1e2024] text-slate-200 hover:border-lime-400'
-                        : ''
+                          ? 'border-slate-700 bg-[#1e2024] text-slate-200 hover:border-lime-400'
+                          : ''
                     }`}
-                  >
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-xs font-bold text-white">Niveau {lvl.level}</span>
-                      {isPassed ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      ) : isLocked ? (
-                        <Lock className="w-3.5 h-3.5 text-slate-500" />
-                      ) : (
-                        <Unlock className="w-3.5 h-3.5 text-lime-400" />
-                      )}
-                    </div>
-                    <div className="text-xs font-medium text-slate-200 mb-1">{lvl.label}</div>
-                    <div className="text-[11px] text-slate-400">
-                      {isPassed ? 'Maîtrisé (cliquer pour rejouer)' : isLocked ? 'Verrouillé' : isCurrent ? 'Niveau actuel' : 'Débloqué (cliquer)'}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-xs font-bold text-white">Niveau {lvl.level}</span>
+                    {isPassed ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    ) : isLocked ? (
+                      <Lock className="w-3.5 h-3.5 text-slate-500" />
+                    ) : (
+                      <Unlock className="w-3.5 h-3.5 text-lime-400" />
+                    )}
+                  </div>
+                  <div className={`text-xs font-semibold mb-1 ${isLocked ? 'text-slate-400' : 'text-white'}`}>{lvl.label}</div>
+                  <div className={`text-[11px] ${isLocked ? 'text-slate-500' : 'text-lime-300'}`}>
+                    {isPassed ? 'Maîtrisé (cliquer pour rejouer)' : isLocked ? 'Verrouillé' : isCurrent ? 'Niveau actuel' : 'Débloqué (cliquer)'}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-            {levelUpAlert && (
-              <div className="bg-lime-500/20 border border-lime-400 text-lime-300 rounded-xl p-3.5 flex items-center justify-between gap-3 animate-fade-in">
-                <div className="flex items-center gap-2 text-sm font-semibold">
-                  <Award className="w-5 h-5 text-lime-400" />
-                  {levelUpAlert}
-                </div>
-                <Button size="sm" onClick={() => handleGenerateForLevel(learningPath.current_level)}>
-                  Passer au niveau suivant <ArrowRight className="w-4 h-4 ml-1" />
-                </Button>
+          {levelUpAlert && (
+            <div className="bg-lime-500/20 border border-lime-400 text-lime-300 rounded-xl p-3.5 flex items-center justify-between gap-3 animate-fade-in">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <Award className="w-5 h-5 text-lime-400" />
+                {levelUpAlert}
               </div>
-            )}
+              <Button size="sm" onClick={() => handleGenerateForLevel(learningPath?.current_level)}>
+                Passer au niveau suivant <ArrowRight className="w-4 h-4 ml-1" />
+              </Button>
+            </div>
+          )}
 
-            <Button
-              onClick={() => handleGenerateForLevel()}
-              loading={state === 'generating'}
-              className="w-full mt-2 bg-lime-400 hover:bg-lime-300 text-slate-950 font-bold py-3 text-sm cursor-pointer shadow-md"
-              disabled={state === 'generating'}
-            >
-              <BookOpen className="w-4 h-4 mr-2" />
-              Générer l'exercice (Niveau {learningPath.current_level})
-            </Button>
-          </CardContent>
-        </Card>
-      )}
+          <Button
+            onClick={() => handleGenerateForLevel()}
+            loading={state === 'generating'}
+            className="w-full mt-2 bg-lime-400 hover:bg-lime-300 text-slate-950 font-bold py-3 text-sm cursor-pointer shadow-md"
+            disabled={state === 'generating'}
+          >
+            <BookOpen className="w-4 h-4 mr-2" />
+            Générer l'exercice (Niveau {learningPath?.current_level || 1})
+          </Button>
+        </CardContent>
+      </Card>
 
       {/* Exercice en cours */}
       {currentExercise && (
@@ -476,11 +510,10 @@ export default function ExercisesPage() {
                     <div className="text-xs text-slate-500 truncate">{item.statement}</div>
                   </div>
                   <span
-                    className={`text-xs font-medium px-2.5 py-1 rounded-full flex-shrink-0 ${
-                      item.is_success
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
+                    className={`text-xs font-medium px-2.5 py-1 rounded-full flex-shrink-0 ${item.is_success
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-slate-100 text-slate-600'
+                      }`}
                   >
                     {item.is_success ? 'Réussi' : `Palier ${item.current_palier}`}
                   </span>

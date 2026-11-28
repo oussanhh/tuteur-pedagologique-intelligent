@@ -7,7 +7,7 @@ import json
 import threading
 
 import structlog
-from sqlalchemy import func, select
+from sqlalchemy import func, select, or_, case
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -63,14 +63,20 @@ async def take_exercise(
         select(Exercise)
         .where(
             Exercise.topic == topic,
-            Exercise.level == level,
             Exercise.difficulty == difficulty,
-            Exercise.pool_scope == pool_scope,
+            or_(
+                Exercise.pool_scope == pool_scope,
+                Exercise.course_id.is_not(None),
+                Exercise.pool_scope.is_(None),
+            ),
             Exercise.is_valid.is_(True),
             Exercise.sympy_verified.is_(True),
             ~already_assigned,
         )
-        .order_by(Exercise.created_at.asc())
+        .order_by(
+            case((Exercise.course_id.is_not(None), 0), (Exercise.pool_scope == pool_scope, 1), else_=2),
+            Exercise.created_at.asc(),
+        )
         .limit(1)
         .with_for_update(skip_locked=True)
     )

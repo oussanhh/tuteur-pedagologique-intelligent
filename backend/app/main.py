@@ -2,6 +2,18 @@
 Application FastAPI principale â€” Tuteur PÃ©dagogique Intelligent.
 Couche 2 : API avec authentification, sessions, HTTPS et streaming SSE.
 """
+import sys
+if sys.stdout and hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+if sys.stderr and hasattr(sys.stderr, "reconfigure"):
+    try:
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 import time
 from contextlib import asynccontextmanager
 
@@ -65,6 +77,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+)(:\d+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -86,10 +99,13 @@ async def add_timing_header(request: Request, call_next):
 
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
-    log.error("Unhandled exception", path=request.url.path, error=str(exc), exc_info=True)
+    try:
+        log.error("Unhandled exception", path=request.url.path, error=str(exc), exc_info=True)
+    except Exception:
+        pass
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        content={"detail": "Une erreur interne est survenue. Veuillez rÃ©essayer."},
+        content={"detail": "Une erreur interne est survenue. Veuillez réessayer."},
     )
 
 

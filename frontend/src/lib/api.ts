@@ -3,7 +3,7 @@
  * BNF7 : Le frontend ne contacte jamais directement le LLM.
  */
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || (typeof window !== 'undefined' ? `${window.location.protocol}//${window.location.hostname}:8001` : 'http://localhost:8001');
 
 // ===== Utilitaires =====
 
@@ -555,9 +555,48 @@ export const teacherStudentsApi = {
   listStudents: (classId: string) => apiFetch<any>(`/teacher/classes/${classId}/students`),
   studentDossier: (classId: string, studentId: string) =>
     apiFetch<any>(`/teacher/classes/${classId}/students/${studentId}`),
+  addStudent: (classId: string, identifier: string) =>
+    apiFetch<any>(`/teacher/classes/${classId}/students`, {
+      method: 'POST',
+      body: JSON.stringify({ identifier }),
+    }),
+  removeStudent: (classId: string, studentId: string) =>
+    apiFetch<any>(`/teacher/classes/${classId}/students/${studentId}`, {
+      method: 'DELETE',
+    }),
+  createExercise: (classId: string, data: any) =>
+    apiFetch<any>(`/teacher/classes/${classId}/exercises`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  listExercises: (classId: string) =>
+    apiFetch<any[]>(`/teacher/classes/${classId}/exercises`),
 };
 
 // ===== Cours =====
+
+export interface CourseDocumentItem {
+  id: string;
+  filename: string;
+  file_type: string;
+  file_size_bytes: number;
+  chunk_count: number;
+  status: string;
+  created_at: string | null;
+}
+
+export interface CourseItem {
+  id: string;
+  class_id: string;
+  class_name: string;
+  title: string;
+  topic: string;
+  level: string;
+  description?: string;
+  is_indexed: boolean;
+  created_at: string | null;
+  documents: CourseDocumentItem[];
+}
 
 export const coursesApi = {
   uploadDocument: (formData: FormData) => {
@@ -571,4 +610,6 @@ export const coursesApi = {
 
   documentStatus: (docId: string) => apiFetch<any>(`/courses/document/${docId}/status`),
   classCourses: (classId: string) => apiFetch<any[]>(`/courses/class/${classId}`),
+  my: () => apiFetch<CourseItem[]>('/courses/my'),
+  downloadUrl: (docId: string) => `${API_BASE}/courses/documents/${docId}/download`,
 };

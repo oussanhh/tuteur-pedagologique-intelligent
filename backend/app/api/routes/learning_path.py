@@ -13,6 +13,7 @@ from app.models.user import User
 from app.models.learning_path import LearningPath, LearningLevel, LevelStatus, PathStatus
 from app.models.notification import Notification, NotificationType
 from app.api.deps import get_current_user, get_current_student
+from app.api.routes.achievements import check_and_award
 
 router = APIRouter(prefix="/learning-path", tags=["Parcours adaptatif"])
 
@@ -39,8 +40,9 @@ async def get_or_create_path(
             LearningPath.student_id == student_id,
             LearningPath.topic_code == topic_code,
         )
+        .order_by(LearningPath.updated_at.desc(), LearningPath.created_at.desc())
     )
-    path = result.scalar_one_or_none()
+    path = result.scalars().first()
 
     if path is None:
         path = LearningPath(
@@ -66,15 +68,14 @@ async def get_or_create_path(
             db.add(ll)
 
         await db.commit()
-        await db.refresh(path)
 
-    # Charger les niveaux
-    lvls_result = await db.execute(
-        select(LearningLevel)
-        .where(LearningLevel.path_id == path.id)
-        .order_by(LearningLevel.level)
-    )
-    path.levels = list(lvls_result.scalars().all())
+        # Recharger proprement avec ses niveaux
+        result = await db.execute(
+            select(LearningPath)
+            .options(selectinload(LearningPath.levels))
+            .where(LearningPath.id == path.id)
+        )
+        path = result.scalar_one()
 
     return path
 
@@ -175,8 +176,9 @@ async def get_path_status(
             LearningPath.student_id == current_user.student_profile.id,
             LearningPath.topic_code == topic_code.casefold(),
         )
+        .order_by(LearningPath.updated_at.desc(), LearningPath.created_at.desc())
     )
-    path = result.scalar_one_or_none()
+    path = result.scalars().first()
     if not path:
         raise HTTPException(status_code=404, detail="Parcours non trouvé. Démarrez d'abord un parcours.")
 
@@ -202,23 +204,28 @@ async def record_path_attempt(
     hint_used: bool = bool(body.get("hint_used", False))
 
     result = await db.execute(
-        select(LearningPath).where(
+        select(LearningPath)
+        .options(selectinload(LearningPath.levels))
+        .where(
             LearningPath.student_id == current_user.student_profile.id,
             LearningPath.topic_code == topic_code.casefold(),
         )
+        .order_by(LearningPath.updated_at.desc(), LearningPath.created_at.desc())
     )
-    path = result.scalar_one_or_none()
+    path = result.scalars().first()
     if not path:
         raise HTTPException(status_code=404, detail="Parcours non trouvé.")
 
-    # Mettre à jour le LearningLevel courant
-    lvl_result = await db.execute(
-        select(LearningLevel).where(
-            LearningLevel.path_id == path.id,
-            LearningLevel.level == path.current_level,
+    # Trouver le LearningLevel courant
+    current_level_obj = next((lv for lv in path.levels if lv.level == path.current_level), None)
+    if not current_level_obj:
+        lvl_result = await db.execute(
+            select(LearningLevel).where(
+                LearningLevel.path_id == path.id,
+                LearningLevel.level == path.current_level,
+            )
         )
-    )
-    current_level_obj = lvl_result.scalar_one_or_none()
+        current_level_obj = lvl_result.scalar_one_or_none()
     if current_level_obj:
         current_level_obj.attempts = (current_level_obj.attempts or 0) + 1
         if success:
@@ -235,13 +242,26 @@ async def record_path_attempt(
     level_unlocked = False
     new_level = None
 
-    if path.can_unlock_next():
+    # Critère de déblocage : 2 réussites à ce niveau (ou compteur consécutif)
+    can_advance = (
+        path.current_level < 4
+        and (
+            (current_level_obj and (current_level_obj.successes or 0) >= 2)
+            or path.can_unlock_next()
+        )
+    )
+
+    if can_advance:
         # Marquer niveau courant comme passé
         if current_level_obj:
             current_level_obj.status = LevelStatus.PASSED
             current_level_obj.passed_at = datetime.now(timezone.utc)
 
-        new_level = path.unlock_next_level()
+        # Déterminer et assigner le niveau supérieur
+        new_level = path.current_level + 1
+        path.current_level = new_level
+        path.consecutive_no_hint_successes = 0
+        path.updated_at = datetime.now(timezone.utc)
         level_unlocked = True
 
         # Débloquer le prochain LearningLevel en DB
@@ -256,9 +276,11 @@ async def record_path_attempt(
             next_lvl_obj.status = LevelStatus.AVAILABLE
             next_lvl_obj.unlocked_at = datetime.now(timezone.utc)
 
-        # Marquer niveau 4 comme complété
-        if path.current_level == 4:
-            path.status = PathStatus.COMPLETED
+        # Si niveau 4 atteint et réussi plus tard
+        if new_level == 4:
+            await check_and_award(
+                db, current_user.student_profile.id, current_user.id, "level_4_unlocked"
+            )
 
         # Créer une notification
         notif = Notification(
@@ -272,15 +294,42 @@ async def record_path_attempt(
         )
         db.add(notif)
 
-    await db.commit()
-    await db.refresh(path)
+    # Attribution des badges selon l'événement
+    try:
+        await check_and_award(
+            db, current_user.student_profile.id, current_user.id, "exercise_attempted"
+        )
+        if success:
+            await check_and_award(
+                db, current_user.student_profile.id, current_user.id, "exercise_success"
+            )
+            if not hint_used:
+                await check_and_award(
+                    db, current_user.student_profile.id, current_user.id, "no_hint_success"
+                )
+            if path.consecutive_no_hint_successes >= 3:
+                await check_and_award(
+                    db,
+                    current_user.student_profile.id,
+                    current_user.id,
+                    "streak",
+                    context={"streak": path.consecutive_no_hint_successes},
+                )
+        if path.status == PathStatus.COMPLETED:
+            await check_and_award(
+                db, current_user.student_profile.id, current_user.id, "topic_mastered"
+            )
+    except Exception as badge_err:
+        pass
 
-    lvls_result = await db.execute(
-        select(LearningLevel)
-        .where(LearningLevel.path_id == path.id)
-        .order_by(LearningLevel.level)
+    await db.commit()
+
+    result = await db.execute(
+        select(LearningPath)
+        .options(selectinload(LearningPath.levels))
+        .where(LearningPath.id == path.id)
     )
-    path.levels = list(lvls_result.scalars().all())
+    path = result.scalar_one()
 
     return {
         **_serialize_path(path),

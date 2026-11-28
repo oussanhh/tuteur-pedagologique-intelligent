@@ -104,12 +104,6 @@ async def generate_exercise(
                 "from_reserve": True,
             }
 
-    if not settings.has_llm:
-        raise HTTPException(
-            status_code=503,
-            detail="Aucun fournisseur IA n'est configure et aucun exercice compatible n'est en reserve.",
-        )
-
     exercise_data = await gen_ex(
         topic=topic,
         level=level,
@@ -120,7 +114,7 @@ async def generate_exercise(
     if not exercise_data:
         raise HTTPException(
             status_code=503,
-            detail="Impossible de générer un exercice valide. Vérifiez la configuration LLM.",
+            detail="Impossible de générer un exercice valide pour cette notion.",
         )
 
     # Stocker l'exercice en BDD

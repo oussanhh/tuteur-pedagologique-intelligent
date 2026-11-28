@@ -49,3 +49,29 @@ def parse_safe_expression(source: str):
         raise ValueError("Expression contains unsupported syntax")
 
     return build(tree.body)
+
+
+def compare_math_answers(student_answer: str, expected_answer: str) -> bool:
+    """Compare two mathematical or textual answers safely using normalization and SymPy."""
+    if not student_answer or not expected_answer:
+        return False
+
+    def _norm(s: str) -> str:
+        s = s.strip().lower().replace("$", "").replace(" ", "")
+        # Extract right-hand side if written like "x = 5" vs "5"
+        if "=" in s:
+            s = s.split("=")[-1]
+        return s.replace(",", ".").replace("^", "**")
+
+    s_norm = _norm(student_answer)
+    e_norm = _norm(expected_answer)
+    if s_norm == e_norm:
+        return True
+
+    try:
+        import sympy
+        expr_s = parse_safe_expression(s_norm)
+        expr_e = parse_safe_expression(e_norm)
+        return sympy.simplify(expr_s - expr_e) == 0
+    except Exception:
+        return False

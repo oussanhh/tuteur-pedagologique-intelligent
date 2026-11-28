@@ -5,13 +5,15 @@ import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, BackgroundTasks
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.user import User
-from app.models.course import Course, CourseDocument, Class
+from app.models.user import User, UserRole, StudentProfile, TeacherProfile
+from app.models.course import Course, CourseDocument, Class, ClassMembership
 from app.api.deps import get_current_teacher, get_current_user
 from app.api.class_access import resolve_class_id
 
@@ -150,6 +152,117 @@ async def get_class_courses(
         }
         for row in rows
     ]
+
+
+@router.get("/my")
+async def list_my_courses(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Liste tous les cours accessibles par l'utilisateur connecté (élève ou enseignant)."""
+    class_ids = []
+    class_map = {}
+
+    if current_user.role == UserRole.TEACHER:
+        await db.refresh(current_user, ["teacher_profile"])
+        if current_user.teacher_profile:
+            classes_result = await db.execute(
+                select(Class).where(Class.teacher_id == current_user.teacher_profile.id)
+            )
+            classes = classes_result.scalars().all()
+            class_ids = [c.id for c in classes]
+            class_map = {c.id: c for c in classes}
+    elif current_user.role == UserRole.STUDENT:
+        await db.refresh(current_user, ["student_profile"])
+        if current_user.student_profile:
+            memberships = (await db.execute(
+                select(ClassMembership).where(ClassMembership.student_id == current_user.student_profile.id)
+            )).scalars().all()
+            class_ids = [m.class_id for m in memberships]
+            if class_ids:
+                classes = (await db.execute(
+                    select(Class).where(Class.id.in_(class_ids))
+                )).scalars().all()
+                class_map = {c.id: c for c in classes}
+
+    query = select(Course).options(selectinload(Course.documents))
+    if class_ids:
+        query = query.where(Course.class_id.in_(class_ids))
+    elif current_user.role == UserRole.STUDENT and current_user.student_profile and current_user.student_profile.level:
+        query = query.where(Course.level == current_user.student_profile.level.value)
+
+    result = await db.execute(query.order_by(Course.created_at.desc()))
+    courses = result.scalars().all()
+
+    # Si l'élève n'a pas encore de cours spécifiques, proposer tous les cours disponibles en fallback
+    if not courses and current_user.role == UserRole.STUDENT:
+        fallback_result = await db.execute(
+            select(Course).options(selectinload(Course.documents)).order_by(Course.created_at.desc()).limit(20)
+        )
+        courses = fallback_result.scalars().all()
+        if courses:
+            f_class_ids = list({c.class_id for c in courses})
+            f_classes = (await db.execute(
+                select(Class).where(Class.id.in_(f_class_ids))
+            )).scalars().all()
+            for fc in f_classes:
+                class_map[fc.id] = fc
+
+    out = []
+    for c in courses:
+        cls_info = class_map.get(c.class_id)
+        docs = [
+            {
+                "id": str(d.id),
+                "filename": d.filename,
+                "file_type": d.file_type,
+                "file_size_bytes": d.file_size_bytes,
+                "chunk_count": d.chunk_count,
+                "status": d.status,
+                "created_at": d.created_at.isoformat() if d.created_at else None,
+            }
+            for d in (c.documents or [])
+        ]
+        out.append({
+            "id": str(c.id),
+            "class_id": str(c.class_id),
+            "class_name": cls_info.name if cls_info else "Cours général",
+            "title": c.title,
+            "topic": c.topic,
+            "level": c.level,
+            "description": c.description,
+            "is_indexed": c.is_indexed,
+            "created_at": c.created_at.isoformat() if c.created_at else None,
+            "documents": docs,
+        })
+    return out
+
+
+@router.get("/documents/{document_id}/download")
+async def download_course_document(
+    document_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Permet de télécharger ou visualiser un document de cours."""
+    try:
+        doc_uuid = uuid.UUID(document_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="ID document invalide.")
+
+    doc = (await db.execute(
+        select(CourseDocument).where(CourseDocument.id == doc_uuid)
+    )).scalar_one_or_none()
+
+    if not doc or not os.path.exists(doc.file_path):
+        raise HTTPException(status_code=404, detail="Fichier non trouvé sur le serveur.")
+
+    media_type = "application/pdf" if doc.file_type == "pdf" else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    return FileResponse(
+        path=doc.file_path,
+        filename=doc.filename,
+        media_type=media_type,
+    )
 
 
 @router.get("/document/{document_id}/status")

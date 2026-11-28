@@ -13,9 +13,10 @@ import { notificationsApi, type NotificationItem } from '@/lib/api';
 
 const STUDENT_LINKS = [
   { href: '/dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
-  { href: '/assistant', label: 'Assistant', icon: MessageSquare },
-  { href: '/exercises', label: 'Exercices', icon: BookOpen },
+  { href: '/courses', label: 'Mes cours', icon: BookOpen },
+  { href: '/exercises', label: 'Exercices', icon: GraduationCap },
   { href: '/assignments', label: 'Devoirs', icon: FileText },
+  { href: '/assistant', label: 'Assistant', icon: MessageSquare },
   { href: '/progress', label: 'Progression', icon: TrendingUp },
 ];
 
