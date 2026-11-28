@@ -1,0 +1,3 @@
+# Install CPU-only PyTorch first (see README.md) to avoid pulling CUDA packages.
+FlagEmbedding==1.3.3
+transformers==4.44.2

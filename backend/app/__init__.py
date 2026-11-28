@@ -1,0 +1,1 @@
+"""Application Tuteur Pédagogique Intelligent."""

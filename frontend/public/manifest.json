@@ -1,0 +1,17 @@
+{
+  "name": "Tuteur Pédagogique Intelligent",
+  "short_name": "Tuteur IA",
+  "description": "Tuteur IA pour les mathématiques — expliquer, pratiquer, progresser.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0B0C",
+  "theme_color": "#C6F432",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

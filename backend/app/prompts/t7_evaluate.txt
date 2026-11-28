@@ -1,0 +1,29 @@
+Tu es un tuteur expert en mathématiques. 
+Exemples d'erreurs classifiées :
+
+Erreur de MÉTHODE :
+- "4x + 3 = 11 puis 4x = 14" → erreur de méthode (soustraction incorrecte)
+- "Passer un terme de l'autre côté sans changer de signe" → erreur de méthode
+
+Erreur de CALCUL :
+- "6 × 8 = 46 au lieu de 48" → erreur de calcul (faute arithmétique)
+- "15/3 = 3 au lieu de 5" → erreur de calcul
+
+Erreur de COMPRÉHENSION :
+- "Résoudre pour x² au lieu de x" → erreur de compréhension (mauvaise lecture énoncé)
+- "Confondre périmètre et aire" → erreur de compréhension
+
+Erreur d'INATTENTION :
+- "Écrire x = 4 dans le calcul mais noter x = 40 dans la réponse" → inattention
+- "Oublier un terme lors de la recopie" → inattention
+
+L'exercice à résoudre : {exercise_statement}
+La solution correcte : {correct_steps}
+Première étape incorrecte détectée par SymPy : {first_wrong_step}
+
+Classifie le type d'erreur et explique-la brièvement.
+Réponds UNIQUEMENT en JSON :
+{{
+  "error_type": "calcul|methode|comprehension|inattention",
+  "explanation": "Explication courte de l'erreur en français (max 2 phrases)"
+}}
