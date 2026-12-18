@@ -1,0 +1,678 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\graphicspath{{rapport_figures/}}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage{pdflscape}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{needspace}
+\usepackage{hyperref}
+\geometry{top=2.5cm,bottom=2.5cm,left=2.5cm,right=2.5cm}
+\definecolor{mainblue}{RGB}{25,65,110}
+\definecolor{lightgray}{RGB}{245,245,245}
+\definecolor{darkgray}{RGB}{70,70,70}
+\hypersetup{colorlinks=true,linkcolor=mainblue,urlcolor=blue,citecolor=mainblue}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Tuteur pédagogique intelligent}
+\fancyhead[R]{Rapport technique}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{15pt}
+\titleformat{\chapter}{\color{mainblue}\normalfont\huge\bfseries}{\thechapter.}{15pt}{}
+\titleformat{\section}{\color{mainblue}\normalfont\Large\bfseries}{\thesection}{1em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{lightgray},frame=single,breaklines=true,columns=fullflexible,showstringspaces=false}
+
+\begin{document}
+% Page de garde reprise de la maquette fournie et adaptée au projet.
+\begin{titlepage}
+    \centering
+    \noindent
+    \begin{minipage}[t]{0.5\textwidth}
+        \begin{flushleft}
+            \includegraphics[width=0.5\linewidth]{logo_emsi.png}
+        \end{flushleft}
+    \end{minipage}%
+    \begin{minipage}[t]{0.5\textwidth}
+        \begin{flushright}
+            {\Large\bfseries\color{mainblue} IA GÉNÉRATIVE}\\[-0.1cm]
+            {\small Traitement automatique du langage}
+        \end{flushright}
+    \end{minipage}
+
+    \vspace{2.5cm}
+    {\huge \textbf{Rapport d'IA générative textuelle}} \\
+
+    \vspace{2cm}
+    {\Huge \textbf{Sous le thème}} \\[0.8cm]
+    {\Huge \textbf{Tuteur pédagogique intelligent}} \\
+
+\vspace{2cm}
+    \rule{0.8\textwidth}{0.8pt} \\[1cm]
+    \begin{flushleft}
+        \large
+        \textbf{Établissement} : École Marocaine des Sciences de l'Ingénieur (EMSI) \\[0.2cm]
+        \textbf{Filière} : Informatique -- Data \& IA \\[0.2cm]
+        \textbf{Réalisé par} : Kelmous Soufiane / Abdellah Elmir \\[0.2cm]
+        \textbf{Groupe} : 5ia / G8 \\[0.2cm]
+        \textbf{Année académique} : 2026/2027
+    \end{flushleft}
+    \vfill
+\end{titlepage}
+\pagenumbering{roman}
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+Nous remercions les personnes qui nous ont accompagnés dans la réalisation de ce projet, ainsi que les enseignants dont les cours et retours ont contribué à définir les besoins pédagogiques. Nous remercions également notre établissement et nos collègues pour le cadre de travail et les échanges qui ont soutenu ce projet.
+\clearpage
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+Ce projet porte sur la conception et la réalisation d'un tuteur pédagogique intelligent dédié aux mathématiques. Accessible depuis une application web, il accompagne les élèves au moyen d'explications structurées, d'exercices, d'une analyse des réponses et d'indices gradués. Un espace enseignant permet de gérer les classes, les cours et les activités, et de consulter la progression. L'architecture combine une interface Next.js, une API FastAPI, une base PostgreSQL avec extension pgvector, des modèles de langage accessibles par LiteLLM, un pipeline de recherche documentaire (RAG) et le système de calcul symbolique SymPy. Des mécanismes d'authentification, de contrôle d'accès, d'anonymisation et de détection d'injections complètent l'application. Les objectifs d'impact pédagogique, la latence cible et certains composants neuronaux restent à évaluer empiriquement.
+
+\noindent\textbf{Mots-clés :} tutorat intelligent, mathématiques, traitement automatique du langage, RAG, SymPy, rétroaction formative.
+\clearpage
+
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+This project presents the design and implementation of an intelligent tutoring system for mathematics. Through a web application, it supports students with structured explanations, exercises, answer analysis and graduated hints. A teacher workspace provides class, course and activity management together with progress monitoring. The architecture combines a Next.js interface, a FastAPI backend, PostgreSQL with pgvector, language models accessed through LiteLLM, a retrieval-augmented generation (RAG) pipeline and the SymPy symbolic mathematics system. Authentication, role-based access control, anonymization and prompt-injection detection are also included. Educational impact targets, latency goals and some optional neural components still require empirical evaluation.
+\clearpage
+
+\tableofcontents
+\listoffigures
+\clearpage\pagenumbering{arabic}
+
+\chapter{Introduction et objectifs}
+\section{Introduction}
+L'accompagnement individualisé est difficile à fournir en continu dans une classe où les élèves avancent à des rythmes différents. Les assistants conversationnels peuvent répondre rapidement, mais ils peuvent aussi se tromper, mal interpréter une démarche ou dévoiler une réponse sans aider à apprendre. Le projet explore une architecture qui associe dialogue, ressources de cours et vérification mathématique.
+
+\section{Présentation générale du projet}
+Le Tuteur pédagogique intelligent est une application web destinée principalement à des élèves du collège et du lycée ainsi qu'à leurs enseignants. L'élève peut demander l'explication d'une notion, s'entraîner, soumettre une solution et recevoir un retour progressif. L'enseignant dispose de fonctionnalités de gestion de classe, de cours, de devoirs et de suivi.
+
+\subsection{Problématique}
+Comment proposer aux élèves un accompagnement numérique en mathématiques qui explique les notions et les erreurs, adapte les indices à la progression, s'appuie sur les cours disponibles et réduit les risques de réponses incorrectes ou de révélation prématurée de la solution ? Comment fournir simultanément aux enseignants des outils de suivi utiles et des contrôles d'accès aux données de classe ?
+
+\subsection{Étude de l'existant}
+Les plateformes de cours et d'exercices proposent généralement des contenus prédéfinis et des corrections automatisées. Les assistants conversationnels offrent des échanges souples, mais leur sortie peut être imprécise et ne tient pas nécessairement compte du programme, du cours utilisé en classe ou de la démarche intermédiaire de l'élève. Le projet combine ces approches : le LLM facilite l'interaction en langage naturel, la recherche documentaire apporte du contexte, SymPy vérifie certaines opérations symboliques et l'orchestrateur contrôle les paliers d'aide. Cette comparaison est fonctionnelle et qualitative; aucune étude comparative expérimentale de plateformes commerciales n'est revendiquée.
+
+\section{Objectifs du projet}
+Les objectifs sont de construire une application accessible en français, de proposer des explications et des exercices adaptés, d'analyser les réponses au-delà du seul résultat final, de suivre la progression, et d'offrir un espace de travail aux enseignants. Les objectifs mesurables de conception sont détaillés dans la section consacrée à l'évaluation. Ils incluent l'exactitude d'explications et d'exercices, l'accord enseignant sur les corrections, l'usage prioritaire d'indices et l'évolution des résultats d'apprenants.
+
+\section{Solution proposée}
+La solution est une application web composée d'une interface élève et d'une interface enseignant, d'une API backend et de services pédagogiques. Les réponses du modèle sont intégrées à des flux de traitement qui peuvent inclure une classification d'intention, l'accès aux cours, une vérification symbolique et une rétroaction graduée. Une base relationnelle conserve les comptes, activités et progressions. Le déploiement peut se faire localement ou avec Docker Compose.
+
+\section{Besoins du projet}
+\subsection{Besoins fonctionnels}
+\begin{longtable}{p{1.3cm}p{4.2cm}p{8cm}}
+\caption{Besoins fonctionnels du tuteur.}\\
+\toprule Référence & Besoin & Description \\
+\midrule\endhead
+BF1 & Expliquer une notion & Donner une définition, un exemple, une erreur fréquente et une question de vérification.\\
+BF2 & Reformuler & Présenter une explication sous une autre forme.\\
+BF3 & Générer des exercices & Proposer des exercices de niveaux gradués avec solution et erreurs probables.\\
+BF4 & Évaluer une réponse & Analyser le résultat et, lorsque possible, les étapes du raisonnement.\\
+BF5 & Expliquer une erreur & Fournir un retour formatif et classifier l'erreur.\\
+BF6 & Aide progressive & Débloquer les indices selon plusieurs paliers pour encourager la réflexion autonome.\\
+BF7 & Suivre la progression & Enregistrer les tentatives, réussites, erreurs et indicateurs de progression.\\
+BF8 & Espace enseignant & Gérer classes, cours et devoirs ; consulter les résultats.\\
+\bottomrule
+\end{longtable}
+
+\subsection{Besoins non fonctionnels}
+\begin{itemize}
+\item \textbf{Fiabilité :} contextualiser les réponses avec les cours et vérifier les opérations prises en charge avec SymPy.
+\item \textbf{Rapidité :} proposer une réponse fluide ; la cible de moins de cinq secondes reste à mesurer.
+\item \textbf{Accessibilité :} interface responsive, parcours lisibles et saisie des réponses mathématiques.
+\item \textbf{Langue :} proposer les consignes et échanges principalement en français.
+\item \textbf{Confidentialité :} pseudonymiser les comptes et isoler les données selon les rôles et les classes.
+\item \textbf{Sécurité :} protéger les sessions, valider les entrées et filtrer les injections et sorties pédagogiques.
+\item \textbf{Évolutivité :} isoler prompts, fournisseurs LLM et modules métier.
+\end{itemize}
+
+\subsection{Acteurs}
+\begin{itemize}
+\item \textbf{Élève :} demande des explications, travaille sur les exercices et consulte sa progression.
+\item \textbf{Enseignant :} gére ses classes et ressources, publie des activités et suit les résultats.
+\item \textbf{Exploitant technique :} configure l'application, la base et les services d'IA.
+\end{itemize}
+
+\chapter{Architecture et environnement technique}
+\section{Introduction}
+Ce chapitre présente les principaux choix de conception, les interactions entre acteurs et composants et les flux de données importants. Les diagrammes sont des représentations logiques de l'architecture implémentée, non des spécifications de chaque route.
+
+\section{Outils de modélisation utilisés}
+Les exigences du projet sont décrites dans une matrice de traçabilité. L'architecture logique et les parcours sont représentés dans la documentation technique et dans les diagrammes TikZ de ce rapport. Le code est organisé en modules et routes, ce qui permet de relier les fonctions de l'application à leurs points d'entrée backend. Aucun outil UML externe n'est requis pour lire les figures incluses ici. Les exigences, l'architecture technique et le suivi des travaux sont décrits dans la documentation interne du projet \cite{requirements,architecture,tasks}.
+
+\section{Diagramme de cas d'utilisation}
+\Needspace{12cm}
+La figure résume les principales interactions des deux acteurs humains avec le système.
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[actor/.style={draw,rounded corners,align=center,minimum width=2.4cm,minimum height=.8cm}, usecase/.style={draw,ellipse,align=center,minimum width=3.3cm,minimum height=.8cm}, link/.style={-{Latex},thick}]
+\node[actor] (student) {Élève};
+\node[actor,below=5.1cm of student] (teacher) {Enseignant};
+\node[draw,rounded corners,minimum width=7.6cm,minimum height=7.6cm,right=4.2cm of student,yshift=-2.5cm] (system) {};
+\node[above] at (system.north) {Tuteur pédagogique intelligent};
+\node[usecase] (learn) at ([xshift=0cm,yshift=2.1cm]system.center) {Demander une explication};
+\node[usecase] (exercise) at ([xshift=0cm,yshift=.7cm]system.center) {S'entraîner et demander un indice};
+\node[usecase] (progress) at ([xshift=0cm,yshift=-.7cm]system.center) {Consulter sa progression};
+\node[usecase] (manage) at ([xshift=0cm,yshift=-2.1cm]system.center) {Gérer classe, cours et devoirs};
+\node[usecase] (monitor) at ([xshift=0cm,yshift=-3.35cm]system.center) {Suivre résultats et activités};
+\draw[link] (student.east) -- (learn.west);
+\draw[link] (student.east) -- (exercise.west);
+\draw[link] (student.east) -- (progress.west);
+\draw[link] (teacher.east) -- (manage.west);
+\draw[link] (teacher.east) -- (monitor.west);
+\end{tikzpicture}%
+}
+\caption{Cas d'utilisation principaux du prototype.}
+\end{figure}
+
+\section{Diagramme de classes}
+Le modèle de données est réparti dans les classes SQLAlchemy du backend. Le diagramme suivant présente les principales entités du tutorat; les attributs affichés sont un résumé fonctionnel. Les UUID et horodatages techniques ne sont pas tous représentés. Les profils d'élève et d'enseignant prolongent un utilisateur; une appartenance réalise le lien entre élève et classe. Les cours et documents sont rattachés au périmètre de classe. Une affectation relie un exercice à un élève, puis conserve ses réponses et corrections. Les classes de devoirs et soumissions apparaissent également dans le schéma.
+\clearpage
+\pagestyle{empty}
+\begin{landscape}
+\thispagestyle{empty}
+\centering
+\resizebox{.80\paperheight}{!}{%
+\begin{tikzpicture}[
+  entity/.style={draw,rounded corners,fill=blue!4,minimum width=5.3cm,text width=5.0cm,minimum height=1.45cm,align=left,font=\scriptsize,inner sep=5pt},
+  relation/.style={-{Latex},thick},
+  node distance=1cm]
+\node[entity] (user) at (2.65,13.4) {\textbf{Utilisateur}\\pseudonyme, courriel, rôle, mot de passe haché};
+\node[entity] (student) at (8.95,13.4) {\textbf{ProfilÉlève}\\nom d'affichage, niveau, classe scolaire};
+\node[entity] (teacher) at (15.25,13.4) {\textbf{ProfilEnseignant}\\nom, matière, établissement};
+\node[entity] (conversation) at (21.55,13.4) {\textbf{Conversation}\\notion, matière, état actif};
+
+\node[entity] (membership) at (2.65,9.8) {\textbf{AppartenanceClasse}\\association élève--classe};
+\node[entity] (class) at (8.95,9.8) {\textbf{Classe}\\enseignant, niveau, année};
+\node[entity] (course) at (15.25,9.8) {\textbf{Cours}\\notion, niveau, documents};
+\node[entity] (message) at (21.55,9.8) {\textbf{Message}\\rôle, contenu, intention, sources};
+
+\node[entity] (progress) at (2.65,6.2) {\textbf{ProgressionÉlève}\\notion, niveau, réussites, erreurs};
+\node[entity] (exercise) at (8.95,6.2) {\textbf{Exercice}\\énoncé, étapes, solution, difficulté};
+\node[entity] (exerciseAssignment) at (15.25,6.2) {\textbf{AffectationExercice}\\élève, tentatives, palier courant};
+\node[entity] (chunk) at (21.55,6.2) {\textbf{PassageDocument}\\classe, notion, texte, vecteur 1024};
+
+\node[entity] (answer) at (8.95,2.6) {\textbf{RéponseÉlève}\\texte anonymisé, étapes formelles, verdict};
+\node[entity] (correction) at (15.25,2.6) {\textbf{Correction}\\première erreur, catégorie, feedback, palier};
+\node[entity] (assignment) at (2.65,2.6) {\textbf{Devoir}\\enseignant, classe, échéance};
+\node[entity] (submission) at (21.55,2.6) {\textbf{SoumissionDevoir}\\élève, note, retour enseignant};
+
+\draw[relation] (user) -- node[above,font=\tiny]{1 : 0..1} (student);
+\draw[relation] (user.north) to[out=100,in=90] node[above,font=\tiny]{1 : 0..1} (teacher.north);
+\draw[relation] (user.north) to[out=115,in=90] node[above,font=\tiny]{1 : n} (conversation.north);
+\draw[relation] (student) -- (membership);
+\draw[relation] (teacher) -- (class);
+\draw[relation] (membership) -- (class);
+\draw[relation] (class) -- (course);
+\draw[relation] (conversation) -- node[right,font=\tiny]{1 : n} (message);
+\draw[relation] (student) -- (progress);
+\draw[relation] (student) -- (exerciseAssignment);
+\draw[relation] (exercise) -- (exerciseAssignment);
+\draw[relation] (course) -- (chunk);
+\draw[relation] (exerciseAssignment) -- (answer);
+\draw[relation] (answer) -- node[above,font=\tiny]{1 : 0..1} (correction);
+\draw[relation] (teacher) -- (assignment);
+\draw[relation] (assignment) -- (submission);
+\draw[relation] (student) -- (submission);
+\end{tikzpicture}
+}
+\captionof{figure}{Diagramme de classes simplifié construit à partir des modèles persistés du backend.}
+\label{fig:classes}
+\end{landscape}
+\pagestyle{fancy}
+
+\section{Diagramme de séquence}
+La séquence ci-dessous détaille le cas d'une réponse à corriger. Le client transmet la requête à l'API; le traitement et les appels aux modèles sont orchestrés côté backend. La réponse de feedback est ensuite renvoyée sous forme de flux SSE.
+\begin{figure}[ht]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[participant/.style={draw,rounded corners,align=center,minimum width=1.8cm,minimum height=.75cm,font=\scriptsize}, msg/.style={-{Latex},thick}, node distance=.42cm]
+\node[participant] (s) {Élève};
+\node[participant,right=.42cm of s] (ui) {Next.js};
+\node[participant,right=.42cm of ui] (api) {FastAPI};
+\node[participant,right=.42cm of api] (orch) {Orchestrateur};
+\node[participant,right=.42cm of orch] (t6) {T6 / T7};
+\node[participant,right=.42cm of t6] (tools) {LLM et SymPy};
+\node[participant,right=.42cm of tools] (db) {PostgreSQL};
+\foreach \p in {s,ui,api,orch,t6,tools,db} {\draw[dashed] ([yshift=-.2cm]\p.south) -- ++(0,-12.5);}
+\draw[msg] ([yshift=-1.0cm]s.south) -- node[above,sloped,font=\tiny]{Démarche} ([yshift=-1.0cm]ui.south);
+\draw[msg] ([yshift=-1.9cm]ui.south) -- node[above,sloped,font=\tiny]{POST + jeton JWT} ([yshift=-1.9cm]api.south);
+\draw[msg] ([yshift=-2.8cm]api.south) -- node[above,sloped,font=\tiny]{Anonymiser, filtrer} ([yshift=-2.8cm]orch.south);
+\draw[msg] ([yshift=-3.7cm]orch.south) -- node[above,sloped,font=\tiny]{Démarche protégée} ([yshift=-3.7cm]t6.south);
+\draw[msg] ([yshift=-4.6cm]t6.south) -- node[above,sloped,font=\tiny]{Étapes formelles} ([yshift=-4.6cm]tools.south);
+\draw[msg] ([yshift=-5.5cm]tools.south) -- node[below,sloped,font=\tiny]{Étapes interprétées} ([yshift=-5.5cm]t6.south);
+\draw[msg] ([yshift=-6.4cm]t6.south) -- node[above,sloped,font=\tiny]{Étapes à vérifier} ([yshift=-6.4cm]tools.south);
+\draw[msg] ([yshift=-7.3cm]tools.south) -- node[below,sloped,font=\tiny]{Verdict, 1re erreur} ([yshift=-7.3cm]orch.south);
+\draw[msg] ([yshift=-8.2cm]orch.south) -- node[above,sloped,font=\tiny]{Consigne du palier} ([yshift=-8.2cm]tools.south);
+\draw[msg] ([yshift=-9.1cm]tools.south) -- node[below,sloped,font=\tiny]{Feedback candidat} ([yshift=-9.1cm]orch.south);
+\draw[msg] ([yshift=-10.0cm]orch.south) -- node[above,sloped,font=\tiny]{Enregistrer tentative} ([yshift=-10.0cm]db.south);
+\draw[msg] ([yshift=-10.9cm]db.south) -- node[below,sloped,font=\tiny]{Confirmation} ([yshift=-10.9cm]orch.south);
+\draw[msg] ([yshift=-11.8cm]orch.south) -- node[below,sloped,font=\tiny]{Fragments SSE} ([yshift=-11.8cm]api.south);
+\draw[msg] ([yshift=-12.7cm]api.south) -- node[below,sloped,font=\tiny]{Feedback à l'élève} ([yshift=-12.7cm]ui.south);
+\end{tikzpicture}%
+}
+\caption{Diagramme de séquence de la correction : analyse T6, contrôle T7, feedback T8 et persistance du résultat.}
+\label{fig:sequence}
+\end{figure}
+
+\section{Architecture globale du système}
+L'application comprend cinq couches : interface Next.js/React; API FastAPI et sécurité JWT; orchestrateur pédagogique; services d'IA, RAG et calcul symbolique; stockage PostgreSQL/pgvector. Cette séparation est résumée dans la figure~\ref{fig:architecture}. Le frontend communique avec l'API en HTTP et certains retours peuvent être transmis par SSE. L'API accède aux services et à la base de données. Les secrets et choix de fournisseurs sont configurés par variables d'environnement.
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[layer/.style={draw,rounded corners,minimum width=12.5cm,minimum height=.85cm,align=center,fill=blue!5}, arrow/.style={-{Latex},thick}]
+\node[layer,fill=violet!12] (front) {Interface web : Next.js, React, Tailwind CSS, MathLive/KaTeX};
+\node[layer,below=.42cm of front,fill=cyan!10] (api) {API : FastAPI, Pydantic, JWT, HTTP et SSE};
+\node[layer,below=.42cm of api,fill=yellow!18] (ped) {Orchestration pédagogique : intentions, exercices, correction et paliers};
+\node[layer,below=.42cm of ped,fill=orange!15] (ai) {Services : LiteLLM, NLP, RAG (BGE-M3/pgvector) et calcul SymPy};
+\node[layer,below=.42cm of ai,fill=green!12] (db) {Persistance : PostgreSQL, pgvector, cours, comptes et progression};
+\draw[arrow] (front) -- (api);
+\draw[arrow] (api) -- (ped);
+\draw[arrow] (ped) -- (ai);
+\draw[arrow] (ai) -- (db);
+\end{tikzpicture}
+\caption{Architecture logique en cinq couches du tuteur. Les modèles vectoriels et certains services NLP sont optionnels selon la configuration.}
+\label{fig:architecture}
+\end{figure}
+
+\section{Langages et technologies utilisés}
+\begin{longtable}{p{3cm}p{4.3cm}p{6.3cm}}
+\toprule Domaine & Technologies & Usage \\
+\midrule\endhead
+Interface web & Next.js 16.4.6, React 19.3, TypeScript 5, Tailwind CSS 3.4 & Pages responsive, navigation et composants, selon le manifeste frontend \cite{nextjs}.\\
+API & Python 3.12, FastAPI 0.115.6, Pydantic 2.10 & Routes asynchrones, schémas de données et validation des échanges \cite{fastapi}.\\
+Persistance & SQLAlchemy 2.0, PostgreSQL 16, pgvector, Alembic & Modèle de données, stockage relationnel, recherche vectorielle et migrations \cite{postgresql,pgvector}.\\
+Passerelle de modèles & LiteLLM 1.55.8; Gemini et OpenRouter; Ollama, OpenAI ou Anthropic configurables & Routage des appels, choix de modèle par tâche et repli selon configuration \cite{litellm}.\\
+Calcul formel & SymPy 1.13.3 & Vérification d'expressions et d'étapes mathématiques prises en charge \cite{sympy}.\\
+Documents & PyMuPDF, python-docx & Extraction de texte de PDF et Word, conservation des titres et segmentation.\\
+NLP français & spaCy, Presidio & Détection et anonymisation de noms; repli par règles si le modèle français manque.\\
+Recherche sémantique & BGE-M3, pgvector, bge-reranker-v2-m3 (optionnels) & Vecteurs de passages, sélection des candidats et reclassement.\\
+Défense contre injection & Règles déterministes; Meta Prompt Guard 2 optionnel & Filtrage des demandes malveillantes avant appel au modèle.\\
+Échanges & HTTP, SSE & Requêtes API et retour progressif des contenus générés.\\
+Déploiement & Docker Compose & Assemblage optionnel de la base, de l'API et de l'interface.\\
+\bottomrule
+\end{longtable}
+
+
+\section{Conclusion}
+La conception sépare l'interface, l'API, l'orchestration et les outils spécialisés. Cette séparation rend explicites les responsabilités et le parcours de correction, tout en laissant certains services optionnels selon la configuration de déploiement.
+
+\chapter{Préparation des données}
+\section{Introduction}
+Cette partie présente les langages, services et mécanismes de données employés. Les composants optionnels sont distingués des composants dont le fonctionnement a été vérifié dans les éléments de suivi disponibles.
+
+\section{Collecte et stockage des données}
+Les contenus pédagogiques importés par l'enseignant sont extraits depuis des documents compatibles, découpés en passages et associés au contexte de cours et de classe. Le pipeline documenté prévoit la représentation vectorielle, l'indexation pgvector, la récupération des passages pertinents et un reranking. L'application stocke aussi les comptes et profils, cours, classes, exercices, tentatives, devoirs, notifications et données de progression. Les règles d'accès doivent limiter les données de cours et de classe aux utilisateurs autorisés. Les données et clés réelles ne doivent pas être intégrées au dépôt de code.
+
+\chapter{Traitement NLP et modules p\'edagogiques}
+\section{Prétraitement des données et pipeline NLP}
+Le traitement d'une demande peut inclure la normalisation/sanitisation du texte, la détection de tentative d'injection, l'anonymisation, la classification de l'intention et l'extraction d'entités. Pour une question de cours, le système peut rechercher des passages pertinents. Pour une correction, il récupère l'exercice, interprète les étapes de l'élève et transmet les éléments structurés aux composants de vérification et de retour. Le pipeline de modèles locaux dépend de paquets et de poids qui ne sont pas installés par défaut dans toutes les configurations.
+
+Le cahier des charges répartit le traitement en dix sous-tâches. Le tableau distingue les technologies demandées et les composants effectivement prévus par le code; la mention d'une technologie ne signifie pas que son téléchargement ou son exécution a été vérifié.
+\begin{longtable}{p{.8cm}p{3.4cm}p{4.0cm}p{5.0cm}}
+\toprule Tâche & Fonction NLP & Technologie du cahier des charges & Mise en œuvre et état \\
+\midrule\endhead
+T1 & Classification d'intention & Claude Haiku & LLM rapide par LiteLLM avec sortie JSON; règles déterministes pour quelques demandes directes.\\
+T2 & Extraction d'entités et liaison au programme & Claude Haiku, BGE-M3 & Référentiel de notions avec mots-clés puis extraction par LLM; appariement déterministe prioritaire.\\
+T3 & Recherche sémantique dans les cours & BGE-M3, pgvector, bge-reranker-v2-m3 & Pipeline documenté et présent dans le code; modèles et indexation vectorielle optionnels, repli lexical prévu.\\
+T4 & Explication et reformulation & Claude Sonnet, contexte T3 & Prompts structurés, génération progressive via LiteLLM; fournisseur effectif déterminé par configuration.\\
+T5 & Création d'exercices & Claude Sonnet, SymPy & JSON contraint et validation symbolique; trois essais puis exercices déterministes de repli.\\
+T6 & Texte de réponse vers étapes formelles & Claude Sonnet, SymPy & Traduction LLM en étapes JSON puis parseur sûr avant le contrôle symbolique.\\
+T7 & Verdict et classification d'erreur & SymPy, Claude Sonnet & Contrôle des étapes et réponse finale, puis classification few-shot par LLM.\\
+T8 & Feedback pédagogique contrôlé & Claude Sonnet, filtre de sortie & Prompt spécifique au palier, contrôle partiel de révélation de la réponse et textes de repli.\\
+T9 & Anonymisation & Presidio, spaCy français & Chemin principal configurable; replis regex moins généraux.\\
+T10 & Détection d'injection & Llama Prompt Guard 2 et règles & Règles déterministes actives; modèle neuronal facultatif et non vérifié en inférence.\\
+\bottomrule
+\end{longtable}
+Le cahier des charges cite Claude pour les tâches de langage, alors que la configuration de démonstration documentée choisit une chaîne LiteLLM \og  gratuit d'abord  \fg (Gemini, OpenRouter puis Ollama si activés). Claude, OpenAI et d'autres fournisseurs peuvent être configurés, mais le dépôt ne force pas l'emploi de Claude. Le rapport décrit donc les rôles attendus et le routage configurable, sans présenter tous les composants demandés comme des modèles déjà exécutés.
+
+\subsection{T1 et T2 : comprendre la demande de l'élève}
+Le premier traitement classe le message selon l'action attendue : explication, reformulation, exercice, réponse à corriger, aide ou demande hors sujet. Le module applique d'abord certaines règles déterministes; par exemple, une demande directe de solution est convertie en demande d'aide afin de passer par les indices. Si aucune règle ne s'applique, le modèle rapide configuré par LiteLLM reçoit une consigne contenant le message encadré comme donnée et doit répondre en JSON. Pydantic vérifie la catégorie et borne le score de confiance. Le second traitement identifie la notion, le niveau scolaire et le contexte. Un référentiel de notions et mots-clés permet un appariement rapide; le LLM sert de repli ou de complément. Ces traitements orientent la suite, ils ne constituent pas une compréhension parfaite du langage.
+
+\subsection{T3 : retrouver le cours pertinent avec le RAG}
+À l'import, le texte PDF/DOCX est extrait en conservant les titres puis découpé en segments d'environ 300 mots. Si les dépendances optionnelles sont installées, BGE-M3 produit un vecteur dense de 1024 dimensions pour chaque passage. Ce modèle est conçu pour la recherche multilingue et plusieurs granularités de texte \cite{chen2024bgem3}. Les passages et métadonnées de classe, notion et niveau sont enregistrés dans PostgreSQL/pgvector. Lors d'une question, la recherche prend les meilleurs candidats (jusqu'à 20), puis le reranker BGE classe les candidats pour en retenir jusqu'à quatre. Le filtrage par identifiant de classe empêche de rechercher dans les documents d'une autre classe. Lorsque BGE n'est pas disponible, le code prévoit une voie de repli lexicale. Les réponses issues d'un cours peuvent mentionner leurs documents et titres de section. Le principe RAG enrichit la génération avec des passages récupérés dans une mémoire documentaire externe \cite{lewis2020rag}; il ne garantit pas à lui seul la vérité du contenu source ni la pertinence de chaque passage.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=.55cm,box/.style={draw,rounded corners,fill=blue!5,align=center,text width=2cm,minimum height=.9cm,font=\small},arr/.style={-{Latex},thick}]
+\node[box] (doc) {Cours PDF / DOCX};
+\node[box,right=of doc] (extract) {Extraction et\\découpage};
+\node[box,right=of extract] (embed) {Embeddings\\BGE-M3};
+\node[box,right=of embed] (store) {PostgreSQL\\+ pgvector};
+\node[box,below=1.1cm of store] (search) {Recherche des\\passages utiles};
+\node[box,left=of search] (rank) {Classement\\optionnel};
+\node[box,left=of rank] (context) {Contexte pour\\le tuteur};
+\draw[arr] (doc)--(extract); \draw[arr] (extract)--(embed); \draw[arr] (embed)--(store);
+\draw[arr] (store)--(search); \draw[arr] (search)--(rank); \draw[arr] (rank)--(context);
+\end{tikzpicture}
+\caption{Chaîne d'ingestion et de recherche documentaire pour le RAG. L'indexation vectorielle dépend de pgvector et des modèles configurés.}
+\label{fig:rag}
+\end{figure}
+
+\subsection{T4 : produire une explication ou une reformulation}
+Pour une explication, le prompt transmet la notion, le niveau scolaire et, lorsqu'il existe, le contexte extrait du cours. La réponse attendue comporte quatre parties : définition simple, exemple résolu étape par étape, erreur fréquente et question de vérification. La génération est diffusée progressivement vers le frontend. Lors d'une reformulation, le prompt tient compte de l'explication précédente et demande un vocabulaire plus simple, une analogie, un nouvel exemple et une question finale. Les explications réussies peuvent être mises en cache six heures, pour au plus 256 entrées dans la mémoire d'un processus; ce cache disparaît au redémarrage et n'est pas partagé entre workers.
+
+\subsection{T5 : générer puis contrôler un exercice}
+L'élève choisit une notion et un niveau de difficulté de 1 à 4 : application directe, plusieurs étapes, synthèse de règles ou problème contextualisé. La difficulté initiale vient du profil scolaire, puis le niveau acquis pour la notion est utilisé lorsqu'il existe. Le système peut ajouter des extraits du cours au prompt. Le LLM est invité à renvoyer un objet JSON contenant l'énoncé, l'équation formalisée, les étapes de solution, la réponse et des erreurs probables. Pydantic vérifie la structure.
+
+Avant de présenter un exercice généré, le module interprète l'équation, la réponse et les étapes avec une grammaire arithmétique restreinte, puis utilise SymPy, un système de calcul symbolique en Python \cite{meurer2017sympy}, pour vérifier que la réponse et les étapes représentent des solutions équivalentes à l'équation. Si la vérification échoue, le système tente au plus trois générations. En dernier recours, des exercices déterministes pré-écrits et validés couvrent certaines notions, notamment les équations du premier degré, Pythagore, les fractions et le développement/factorisation. Ce repli est limité à ses modèles intégrés : il ne produit pas un contenu arbitraire pour toute notion.
+
+\subsection{T6 et T7 : analyser les étapes et diagnostiquer l'erreur}
+Lorsqu'une réponse est soumise, T6 demande au LLM de segmenter le texte de l'élève en étapes et de convertir chacune en expression compatible avec SymPy. Les expressions passent par un parseur de mathématiques autorisées; aucun code Python arbitraire de l'élève n'est exécuté. La sortie formalisée contient aussi la réponse finale identifiée. T7 examine ensuite chaque équation formalisée et vérifie si elle conserve la solution attendue, puis contrôle la dernière valeur repérée. Il retient la première étape qui ne conduit pas au résultat de référence.
+
+Si une erreur est détectée, un second prompt accompagné d'exemples annotés classe l'erreur en quatre familles : calcul, méthode, compréhension ou inattention. Si l'analyse T6 ne parvient à produire aucune étape, le système retourne un état \og  réponse non analysable  \fg au lieu de prétendre avoir localisé l'erreur. Le contrôle dépend de la capacité du LLM à représenter fidèlement la démarche et des formes d'expressions prises en charge par le parseur; il ne s'agit pas d'une preuve complète de validité pour toute rédaction libre.
+
+\subsection{T8 : fournir une aide graduée et protéger la solution}
+La rétroaction s'appuie sur trois questions pédagogiques inspirées du feedback formatif de Hattie et Timperley \cite{hattie2007feedback} : quel est le but, où en est l'élève, et que faire ensuite ? Le contenu varie selon le palier : au palier 1, rappel de la règle sans donner l'opération appliquée; au palier 2, indication de l'opération à effectuer sans en calculer le résultat; au palier 3, démonstration d'une seule étape, puis invitation à continuer; au palier 4, correction complète commentée.
+
+Avant le palier final, un filtre cherche dans la sortie des motifs contenant la réponse numérique exacte. S'il détecte une révélation, le backend demande une nouvelle formulation plus stricte; si cela échoue encore, il utilise un feedback prédéfini. Le filtre actuel cible des nombres et motifs de solution pris en charge et ne remplace pas une évaluation générale du sens. Les demandes directes d'aide sans exercice actif reçoivent une instruction d'ouvrir d'abord un exercice.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[stepbox/.style={draw,rounded corners,align=center,minimum width=2.8cm,minimum height=.8cm,fill=blue!5},arr/.style={-{Latex},thick},node distance=.42cm]
+\node[stepbox] (p1) {Palier 1 : indice};
+\node[stepbox,right=of p1] (p2) {Palier 2 : piste};
+\node[stepbox,right=of p2] (p3) {Palier 3 : étape guidée};
+\node[stepbox,right=of p3] (p4) {Palier 4 : correction complète};
+\draw[arr] (p1)--(p2); \draw[arr] (p2)--(p3); \draw[arr] (p3)--(p4);
+\end{tikzpicture}
+\caption{Progression de l'aide selon les tentatives. Le backend contrôle le palier et la sortie avant affichage.}
+\label{fig:paliers}
+\end{figure}
+
+\subsection{T9 et T10 : protéger les données et les consignes}
+T9 cherche à retirer les noms de personnes avant un appel externe. La voie principale utilise Presidio et spaCy avec le modèle français \texttt{fr\_core\_news\_md}; des expressions régulières constituent un repli si les composants sont absents. Ce repli est nécessairement moins général qu'un modèle de reconnaissance d'entités. Les pseudonymes et identifiants restent gérés côté application et les réponses d'élèves sont conservées comme données non fiables.
+
+T10 examine le message avant son traitement par le LLM. Des règles détectent notamment les demandes d'ignorer les consignes, de révéler le prompt, de contourner les indices, les balises suspectes et certains motifs de code ou SQL. Une classe d'injection suffisamment probable est bloquée; les formulations suspectes peuvent être signalées. Meta Prompt Guard 2 peut compléter les règles lorsqu'il est activé et installé; ce classifieur neuronal n'est pas requis pour la voie déterministe et son inférence n'a pas été validée dans l'environnement décrit.
+
+Les appels réussis à LiteLLM peuvent être suivis dans Langfuse lorsque ses clés sont configurées. Le suivi peut conserver prompts et réponses; il s'agit donc d'un flux de données distinct à considérer lors d'un déploiement et à réserver à des données anonymisées adaptées. Cette intégration est facultative et sa connexion réelle n'a pas été vérifiée.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[box/.style={draw,rounded corners,align=center,minimum width=2.6cm,minimum height=.8cm,fill=blue!5,font=\small},decision/.style={draw,diamond,aspect=2,align=center,fill=yellow!12,inner sep=2pt},arr/.style={-{Latex},thick},node distance=.55cm]
+\node[box] (input) {Message de l'élève};
+\node[box,right=of input] (anon) {T9 : anonymisation};
+\node[decision,right=of anon] (guard) {T10 :\\injection ?};
+\node[box,right=of guard] (block) {Blocage ou\\signalement};
+\node[box,below=1.1cm of guard] (flow) {Orchestrateur\\pédagogique};
+\draw[arr] (input)--(anon); \draw[arr] (anon)--(guard);
+\draw[arr] (guard)--node[above,font=\scriptsize]{oui}(block);
+\draw[arr] (guard)--node[right,font=\scriptsize]{non}(flow);
+\end{tikzpicture}
+\caption{Contrôles d'entrée avant le traitement pédagogique. La voie de base repose sur des règles; Prompt Guard reste optionnel.}
+\label{fig:securite}
+\end{figure}
+
+\subsection{Cycle complet de correction : exemple d'une équation}
+Considérons l'équation $7x+2=3x+18$. Une démarche correcte est $7x-3x=18-2$, puis $4x=16$ et $x=4$. Si l'élève écrit plutôt $10x=16$, le traitement anonymise et sécurise d'abord son message, puis T6 tente de formaliser la ligne. SymPy permet de constater que cette équation ne conduit pas à la solution attendue. T7 retient cette première étape fautive et fait classifier l'erreur, par exemple comme erreur de méthode si l'élève a additionné les termes en $x$ au lieu de les regrouper par soustraction.
+
+Le feedback de premier palier peut alors rappeler qu'il faut effectuer la même opération sur les deux membres et demander à l'élève quoi soustraire, sans révéler $x=4$. Après un nouvel essai, le système peut donner une piste plus explicite; le palier guidé ne montre qu'une transformation. Le corrigé complet n'est fourni qu'au palier autorisé par l'orchestrateur. La tentative, le type d'erreur, le palier et le retour sont enregistrés afin d'actualiser la progression.
+
+\subsection{BF7 : conserver et exploiter la progression}
+Un enregistrement de progression est associé à l'élève et à une notion. Il conserve le niveau courant, les réussites et erreurs cumulées, le nombre de succès consécutifs et jusqu'aux dix dernières catégories d'erreurs. Trois réussites consécutives sans aide permettent d'augmenter le niveau de difficulté, jusqu'au niveau 4. Une réussite obtenue avec de l'aide est comptée, mais remet le compteur de réussites autonomes à zéro. Deux erreurs consécutives de même catégorie déclenchent une reprise ciblée : nouvelle explication de la notion puis proposition d'un exercice lié. La difficulté par défaut varie aussi selon le profil scolaire; lorsqu'un historique existe pour une notion, son niveau courant sert à choisir la difficulté. Ces règles sont déterministes et séparées de l'adaptation linguistique produite par le LLM.
+
+\section{Ingénierie des caractéristiques et contexte pédagogique}
+Le système organise les informations pertinentes autour de la notion, du niveau, de l'exercice, des tentatives et du palier d'aide courant. La progression et les erreurs récentes peuvent influer sur la difficulté ou les recommandations. Les échanges sont encadrés par des prompts externes au code principal. Ces éléments constituent un contexte et des règles d'orchestration; aucun apprentissage supervisé des poids du LLM sur les données des élèves n'est revendiqué.
+
+\section{Modélisation : génération et vérification mathématique}
+Le cœur de génération repose sur des modèles de langage configurés via LiteLLM. SymPy vérifie certaines expressions et solutions prises en charge, tandis que des replis déterministes maintiennent des parcours de base lorsque les fournisseurs distants ou les composants optionnels ne sont pas disponibles. Une réponse symboliquement valide ne garantit pas, à elle seule, que son explication est adaptée à l'élève.
+
+\section{Évaluation et résultats}
+Les objectifs définis sont résumés ci-dessous. Les seuils sont les cibles du cahier des charges; ils ne sont pas des résultats annoncés.
+\begin{longtable}{p{1.2cm}p{7cm}p{4.5cm}}
+\toprule Objectif & Protocole prévu & Cible et état \\
+\midrule\endhead
+O1 & Faire évaluer 50 explications par un enseignant. & Au moins 90\%; non mesuré.\\
+O2 & Vérifier la justesse des solutions de 100 exercices. & Au moins 95\%; non mesuré sur cet échantillon.\\
+O3 & Comparer 50 corrections au jugement enseignant. & Accord d'au moins 85\%; non mesuré.\\
+O4 & Mesurer la proportion de demandes de solution recevant d'abord un indice. & Au moins 95\%; le mécanisme existe, le taux n'est pas mesuré.\\
+O5 & Comparer les résultats avant et après auprès d'au moins 10 apprenants. & Hausse du score; expérimentation non réalisée.\\
+\bottomrule
+\end{longtable}
+
+Les notes de suivi consignent 59 tests backend réussis ainsi qu'un contrôle antérieur de démarrage local du backend et une compilation de production du frontend. Elles signalent également qu'un appel LLM réel n'a pas été vérifié avec succès, que le serveur PostgreSQL local nécessitait pgvector et des identifiants adaptés, et que les inférences BGE-M3, reranker et Prompt Guard neuronal n'ont pas été vérifiées. La latence cible inférieure à cinq secondes n'a pas été mesurée. Ces résultats sont rapportés d'après les documents du projet; les tests n'ont pas été réexécutés pour la rédaction de ce rapport.
+
+\section{Conclusion}
+L'étude technique met en évidence une architecture combinant génération linguistique et outils de vérification, ainsi que des options de recherche documentaire et d'anonymisation. La reproductibilité complète requiert une configuration correcte des fournisseurs, des dépendances modèles et de PostgreSQL/pgvector. La mesure expérimentale des performances et de la qualité pédagogique demeure nécessaire.
+
+\chapter{R\'ealisation et parcours utilisateurs}
+\section{Introduction}
+Ce chapitre décrit l'organisation concrète du dépôt, le lancement de l'application, les principaux services exposés et les parcours de l'interface. Les instructions d'installation exhaustives et la configuration figurent également dans le fichier README du projet.
+
+\section{Environnement et déploiement}
+Le backend est une application Python/FastAPI et le frontend une application Next.js. Le mode local utilise deux serveurs de développement et une base PostgreSQL configurée avec pgvector. Docker Compose fournit une option d'assemblage des services. Le fichier \texttt{.env.example} indique les variables à configurer; le fichier local \texttt{.env} contient les secrets et ne doit pas être versionné. Les instructions présument les versions Python et Node indiquées dans le README \cite{readme}.
+
+\section{L'API pédagogique}
+Les routes backend couvrent l'authentification, le chat, la génération et la soumission d'exercices, les cours, la progression, les notifications, les devoirs et les opérations enseignant. L'authentification fournit des jetons et les routes appliquent des contrôles de rôle. Les réponses de correction peuvent être diffusées progressivement. La documentation interactive FastAPI est disponible à l'adresse locale \url{http://localhost:8000/docs} lorsque le backend fonctionne.
+
+\section{Interface --- Vue d'ensemble}
+L'interface propose des pages publiques d'accueil, connexion et inscription, un espace élève et un espace enseignant. Elle utilise un client API partagé et des composants réutilisables. La conception responsive vise une utilisation depuis différents formats d'écran. Les sources de l'interface se trouvent dans \texttt{frontend/src}.
+
+Les figures ci-dessous sont des captures directes des pages de cette application, rendues par le frontend local avec Chrome à une résolution de 1440 par 1000 pixels. Les vues connectées ont été ouvertes avec un profil temporaire de capture pour afficher les routes protégées; l'API n'était pas reliée à cette session. Elles montrent donc les vrais composants du frontend dans leur état initial ou vide, sans données réelles d'élève et sans prétendre représenter un tableau de bord alimenté.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{accueil.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{connexion.png}
+\end{minipage}
+\caption{Captures du frontend du projet : page d'accueil (à gauche) et écran de connexion avec comptes de démonstration (à droite).}
+\label{fig:accueil-connexion}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{assistant-eleve.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{exercices-eleve.png}
+\end{minipage}
+\caption{Captures des écrans élève : assistant conversationnel (à gauche) et sélection d'une notion pour le parcours d'exercices (à droite).}
+\label{fig:assistant-exercices}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.82\textwidth]{tableau-enseignant.png}
+\caption{Capture du tableau de bord enseignant. L'état présenté est vide : aucune classe n'a été chargée dans cette session de capture.}
+\label{fig:enseignant}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{06_inscription.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{07_tableau-eleve.png}
+\end{minipage}
+\caption{Création de compte (à gauche) et accueil de l'espace élève (à droite). Le tableau de bord est montré avec un compte de démonstration sans activité enregistrée.}
+\label{fig:inscription-dashboard-eleve}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{08_progression-eleve.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{10_devoirs-eleve.png}
+\end{minipage}
+\caption{Espace élève : page de progression (à gauche) et devoirs à rendre (à droite), dans leur état vide de démonstration.}
+\label{fig:progression-devoirs}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.88\textwidth]{13_parcours-exercices.png}
+\caption{Parcours d'exercices : sélection d'une notion et d'un niveau de difficulté avant la génération de l'exercice.}
+\label{fig:parcours-exercices}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{11_cours-enseignant.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{12_devoirs-enseignant.png}
+\end{minipage}
+\caption{Espace enseignant : gestion des cours (à gauche) et des devoirs et évaluations (à droite), sans classe ni activité de démonstration chargée.}
+\label{fig:outils-enseignant}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{06_inscription.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{07_tableau-eleve.png}
+\end{minipage}
+\caption{Parcours d'accès à l'application : création de compte (à gauche) et accueil de l'espace élève (à droite). L'accueil est capturé avec un compte de démonstration sans activité enregistrée.}
+\label{fig:inscription-dashboard-eleve}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{08_progression-eleve.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{10_devoirs-eleve.png}
+\end{minipage}
+\caption{Suivi du travail de l'élève : vue de progression (à gauche) et liste des devoirs (à droite), présentées dans leur état vide de démonstration.}
+\label{fig:progression-devoirs}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=.88\textwidth]{13_parcours-exercices.png}
+\caption{Parcours d'exercices : choix d'une notion et d'un niveau de difficulté avant la génération de l'exercice.}
+\label{fig:parcours-exercices}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{11_cours-enseignant.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{.49\textwidth}\centering
+\includegraphics[width=\linewidth]{12_devoirs-enseignant.png}
+\end{minipage}
+\caption{Outils de l'espace enseignant : gestion des cours (à gauche) et gestion des devoirs et évaluations (à droite), sans classe ni activité de démonstration chargée.}
+\label{fig:outils-enseignant}
+\end{figure}
+
+\section{Espace élève --- Apprentissage et assistant}
+Le tableau de bord élève donne accès aux activités et statistiques de progression. La page assistant permet de dialoguer avec le tuteur et d'obtenir une explication ou une reformulation. Le rendu des réponses peut inclure du contenu mathématique. Les fonctions de génération dépendantes d'un LLM nécessitent un fournisseur correctement configuré.
+
+\section{Espace élève --- Exercices et correction}
+L'élève sélectionne un exercice, saisit une réponse et la soumet. Le backend analyse la réponse, applique les contrôles appropriés et renvoie un feedback au palier courant. Le code prévoit des paliers d'aide et des garde-fous pour ne pas afficher trop tôt une solution complète. La validité de l'interprétation en langage naturel reste dépendante des entrées et du service utilisé.
+
+\section{Espace enseignant --- Suivi et activités}
+Les pages enseignant permettent de consulter les classes et tableaux de bord, d'examiner les élèves, de gérer les cours et de créer ou suivre des devoirs. Des routes d'export des résultats sont également prévues. La disponibilité des données affichées dépend de la base et des activités effectivement réalisées.
+
+\section{Gestion des cours et ressources}
+Les documents PDF et DOCX peuvent être importés et leur texte préparé pour alimenter la recherche documentaire. Les contenus sont associés à leur contexte afin de limiter les mélanges entre classes. L'indexation vectorielle complète suppose l'installation et la configuration des dépendances et du serveur pgvector.
+
+\section{Conclusion}
+La réalisation regroupe les parcours essentiels d'un tuteur web et expose les fonctions pédagogiques au travers d'une API structurée. Les modes local et Docker facilitent l'exécution, sous réserve de préparer les variables, la base et les services de modèles nécessaires.
+
+\chapter{Difficult\'es rencontr\'ees et solutions}
+La mise en place d'un tuteur associant application web, base de données et services de langage nécessite une configuration cohérente des différents composants. Le tableau suivant synthétise les difficultés consignées dans la documentation de réalisation et les réponses apportées dans le projet.
+
+\begin{longtable}{p{3.2cm}p{4.5cm}p{5.5cm}}
+\caption{Difficultés et mesures de traitement documentées pour le projet.}\label{tab:difficultes}\\
+\toprule
+\textbf{Difficulté} & \textbf{Cause ou impact} & \textbf{Solution ou état documenté} \\
+\midrule\endhead
+Configuration PostgreSQL et pgvector & Le serveur local doit disposer de l'extension native pgvector et des identifiants doivent correspondre à la configuration. & Le README décrit la création de l'extension, du rôle et de la base; l'environnement local signalé dans le suivi nécessitait encore l'installation de pgvector et la correction des identifiants. \\
+Disponibilité des fournisseurs LLM & Une clé, un quota ou une réponse distante valide est nécessaire pour vérifier les parcours de génération. & La passerelle LiteLLM prévoit plusieurs fournisseurs et des replis; une requête réelle n'a pas été confirmée dans l'environnement de vérification. \\
+Dépendances NLP optionnelles & BGE-M3, le reranker et Prompt Guard neuronal demandent des paquets et des poids distincts. & Ces fonctions restent optionnelles; les replis lexicaux et les règles assurent la voie minimale documentée. \\
+Interprétation des réponses mathématiques & Le texte libre peut être ambigu ou ne pas être pris en charge par le parseur symbolique. & T6 formalise les étapes avant vérification; le système indique un état non analysable lorsqu'il ne peut pas représenter la réponse. \\
+Mesure de la qualité pédagogique & Les objectifs O1--O5 demandent des évaluations par des enseignants et des apprenants. & Les protocoles et seuils sont définis dans le cahier des charges; ces évaluations terrain restent à réaliser. \\
+\bottomrule
+\end{longtable}
+
+\chapter{V\'erification et preuves de r\'ealisation}
+Les preuves présentées dans ce rapport comprennent les captures du frontend et les diagrammes de conception. Les captures montrent l'interface réelle dans son état initial ou vide; elles ne représentent pas une session alimentée par des données d'élèves. Les vérifications consignées dans le suivi du projet comprennent 59 tests backend réussis, un contrôle antérieur du démarrage local de l'API et une compilation de production du frontend. Elles n'ont pas été réexécutées pour la rédaction de ce rapport.
+
+\begin{table}[H]
+\centering
+\caption{État des vérifications et limites de preuve}
+\begin{tabular}{p{6cm}p{7cm}}
+\toprule
+\textbf{Élément} & \textbf{État documenté} \\
+\midrule
+Tests backend & 59 tests réussis selon le suivi de projet. \\
+Démarrage local backend et compilation frontend & Contrôles antérieurs consignés comme réussis. \\
+Appel LLM réel & Réponse valide non confirmée lors de la vérification. \\
+PostgreSQL avec pgvector & Configuration locale à terminer selon le suivi. \\
+BGE-M3, reranker et Prompt Guard neuronal & Inférences non vérifiées dans l'environnement décrit. \\
+Objectifs pédagogiques O1--O5 et latence & Mesures sur apprenants, enseignants et requêtes non disponibles. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\chapter{Bilan et conclusion}
+Le projet fournit un prototype de tuteur pédagogique en mathématiques avec des parcours élève et enseignant, une API, une persistance relationnelle et des traitements d'aide à l'apprentissage. La conception associe génération linguistique, recherche de cours, vérifications symboliques et règles déterministes de progression. L'interface documentée couvre notamment l'accueil, l'assistant, les exercices et le tableau de bord enseignant.
+
+Les éléments techniques sont suffisamment structurés pour poursuivre l'évaluation, mais les performances pédagogiques et la latence visée ne sont pas encore mesurées. Les prochaines étapes consistent à stabiliser l'environnement PostgreSQL/pgvector, vérifier des appels LLM de bout en bout, installer et mesurer les composants NLP optionnels, puis conduire les évaluations prévues avec enseignants et apprenants.
+
+\renewcommand{\bibname}{Références}
+\begin{thebibliography}{99}
+\bibitem{hattie2007feedback} Hattie, J. et Timperley, H. (2007). The Power of Feedback. \emph{Review of Educational Research}, 77(1), 81--112. \url{https://doi.org/10.3102/003465430298487}.
+\bibitem{lewis2020rag} Lewis, P. et al. (2020). Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks. \emph{Advances in Neural Information Processing Systems}, 33. \url{https://proceedings.neurips.cc/paper/2020/hash/6b493230205f780e1bc26945df7481e5-Abstract.html}.
+\bibitem{chen2024bgem3} Chen, J. et al. (2024). BGE M3-Embedding: Multi-Lingual, Multi-Functionality, Multi-Granularity Text Embeddings Through Self-Knowledge Distillation. arXiv:2402.03216. \url{https://arxiv.org/abs/2402.03216}.
+\bibitem{meurer2017sympy} Meurer, A. et al. (2017). SymPy: symbolic computing in Python. \emph{PeerJ Computer Science}, 3, e103. \url{https://doi.org/10.7717/peerj-cs.103}.
+\bibitem{readme} Documentation interne du projet, \texttt{README.md} : installation, configuration, scénario de démonstration et limites.
+\bibitem{requirements} Spécification interne, \texttt{requirements.md} : exigences BF/BNF, tâches NLP et objectifs O1--O5.
+\bibitem{architecture} Architecture interne, \texttt{architecture.md} : couches logicielles et flux de correction.
+\bibitem{tasks} Suivi interne, \texttt{tasks.md} : phases, vérifications consignées et travaux restant à effectuer.
+\bibitem{fastapi} FastAPI, documentation officielle. \url{https://fastapi.tiangolo.com/}.
+\bibitem{nextjs} Next.js, documentation officielle. \url{https://nextjs.org/docs}.
+\bibitem{postgresql} PostgreSQL, documentation officielle. \url{https://www.postgresql.org/docs/}.
+\bibitem{pgvector} pgvector, dépôt et documentation du projet. \url{https://github.com/pgvector/pgvector}.
+\bibitem{sympy} SymPy, documentation officielle. \url{https://docs.sympy.org/}.
+\bibitem{litellm} LiteLLM, documentation officielle. \url{https://docs.litellm.ai/}.
+\end{thebibliography}
+
+\appendix
+\chapter{Proc\'edure r\'esum\'ee de lancement}
+Configurer la base PostgreSQL et l'extension pgvector selon le README, copier \texttt{.env.example} vers \texttt{.env} et renseigner les secrets nécessaires. Installer puis lancer le backend :
+\begin{lstlisting}[language=bash]
+cd backend
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+\end{lstlisting}
+Dans un second terminal, installer et démarrer l'interface :
+\begin{lstlisting}[language=bash]
+cd frontend
+npm install
+npm run dev
+\end{lstlisting}
+Interface : \url{http://localhost:3000}. API : \url{http://localhost:8000}. Documentation interactive : \url{http://localhost:8000/docs}.
+\end{document}
+
